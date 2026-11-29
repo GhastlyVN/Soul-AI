@@ -669,6 +669,9 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         self.assertEqual(pick(0), 1)
         self.assertEqual(pick(1), 0)
 
+    def test_default_repeat_penalty_is_point_three(self):
+        self.assertAlmostEqual(Config().model.action_repeat_penalty, 0.3)
+
 
 class TrainingScheduleTests(unittest.TestCase):
     def test_each_batch_runs_two_updates(self):
