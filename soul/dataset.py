@@ -131,7 +131,9 @@ def _validate_observation_field_paths(fields: Sequence[str]) -> None:
     prefixes = set()
     for field in fields:
         parts = field.split('.')
-        if not field or any(not part for part in parts):
+        if not field:
+            raise ValueError('observation field name must not be empty')
+        if any(not part for part in parts):
             raise ValueError(f'invalid observation field path: {field!r}')
         if field in seen or field in prefixes:
             raise ValueError(f'overlapping observation field paths: {field}')
