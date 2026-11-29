@@ -637,6 +637,38 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         self.assertEqual(action.shape, (3,))
         self.assertTrue(bool(np.isclose(action.sum(), 1.0)))
 
+    def test_recent_actions_break_exhaustive_planner_ties(self):
+        import torch
+
+        from soul.memory import Episode
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.plan_samples = 3
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        soul = Soul(cfg)
+        obs = {'time': 0.0, 'x': 0.0, 'y': 0.0}
+        soul.recall_skill_action = lambda observation: None
+        soul.model.reward_head.forward = lambda h, z: torch.zeros(h.shape[0])
+        soul.model.action_effect_head.forward = lambda h, z, a: torch.zeros_like(z)
+        enc = soul.enc.encode(obs)
+
+        def pick(repeated):
+            soul._cur_ep = Episode()
+            action = np.eye(3, dtype=np.float32)[repeated]
+            for _ in range(8):
+                soul._cur_ep.append(enc, action, 0.0, 1.0,
+                                    np.zeros(cfg.model.goal_dim, dtype=np.float32))
+            soul._h = soul._z = soul._prev_action = None
+            return int(np.argmax(soul.plan_action(obs, n_samples=3)))
+
+        self.assertEqual(pick(0), 1)
+        self.assertEqual(pick(1), 0)
+
 
 class TrainingScheduleTests(unittest.TestCase):
     def test_each_batch_runs_two_updates(self):

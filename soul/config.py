@@ -62,6 +62,9 @@ class ModelConfig:
     plan_samples: int = 96
     plan_elite: int = 10
     plan_iters: int = 4
+    # Break planner ties toward actions rarely used in the current episode.
+    # Only applied when every discrete action is scored (exhaustive planning).
+    action_repeat_penalty: float = 0.1
 
     def __post_init__(self):
         if self.action_dim < 1:
