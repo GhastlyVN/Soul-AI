@@ -1238,3 +1238,62 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class PolicyPriorPlannerTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().model.planner_policy_prior, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).model.planner_policy_prior, 0.0)
+
+    def test_policy_prior_chosen_action(self):
+        import torch
+
+        from soul.config import Config
+        from soul.demo import PendulumEnv
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 3
+        cfg.model.plan_elite = 1
+        env = PendulumEnv(seed=3)
+
+        class Fn(torch.nn.Module):
+            def __init__(self, fn):
+                super().__init__()
+                self.fn = fn
+
+            def forward(self, *args):
+                return self.fn(*args)
+
+        def pick(w):
+            cfg.model.planner_policy_prior = w
+            soul = Soul(cfg)
+
+            def fake_step(h, z, a):
+                return h, z, z
+
+            def fake_reward(h, z):
+                return torch.zeros(h.shape[0], device=h.device, dtype=h.dtype)
+
+            soul.model.dynamics.step = fake_step
+            soul.model.action_effect_head = Fn(lambda h, z, a: z.new_zeros(z.shape))
+            soul.model.reward_head = Fn(fake_reward)
+            soul.model.policy_head.logits = torch.nn.Parameter(
+                torch.tensor([[-5.0, 0.0, 5.0]]))
+            soul.model.policy_head.forward = lambda h, z, g: (None, None, soul.model.policy_head.logits)
+            action = soul.plan_action(env.reset())
+            return int(np.argmax(action))
+
+        self.assertEqual(pick(0.0), 0)
+        self.assertEqual(pick(1.0), 2)
