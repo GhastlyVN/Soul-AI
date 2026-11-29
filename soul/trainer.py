@@ -54,7 +54,8 @@ def nstep_returns(rewards, continues, valid, gamma, n):
         width = rewards.shape[1] - k
         if width <= 0:
             break
-        discount = discount[:, :width] * gamma * continues[:, :width] * valid[:, :width]
+        seg = slice(k - 1, k - 1 + width)
+        discount = discount[:, :width] * gamma * continues[:, seg] * valid[:, seg]
         out[:, :width] += discount * rewards[:, k:] * valid[:, k:]
     return out
 
