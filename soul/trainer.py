@@ -164,6 +164,18 @@ class Trainer:
         ae_valid = transition_valid[:, 1:].unsqueeze(-1)
         ae_loss = (F.mse_loss(ae_pred, ae_target, reduction='none') * ae_valid).sum()
         ae_loss = ae_loss / ae_valid.sum().clamp_min(1.0)
+        multi = float(getattr(tc, 'w_action_effect_multi', 0.0))
+        if multi > 0.0 and seq >= 3:
+            h1 = h_seq[:, 1:-1].detach()
+            z1 = post_mu[:, :-2].detach()
+            p1 = z1 + m.action_effect_head(h1, z1, actions[:, 1:-1])
+            h2 = h_seq[:, 2:].detach()
+            p2 = p1 + m.action_effect_head(h2, p1, actions[:, 2:])
+            target2 = (post_mu[:, 2:] - post_mu[:, :-2]).detach()
+            valid2 = transition_valid[:, 2:].unsqueeze(-1)
+            ae2 = (F.mse_loss(p2, target2, reduction='none') * valid2).sum()
+            ae2 = ae2 / valid2.sum().clamp_min(1.0)
+            ae_loss = ae_loss + multi * ae2
 
         # --- 2. KL: prior gan posterior ---
         # Free nats: cat moi phan KL duoi 1.0 nat duoc bo qua. Cach nay

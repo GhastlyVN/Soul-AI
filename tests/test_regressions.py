@@ -1238,3 +1238,49 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class MultiStepActionEffectTests(unittest.TestCase):
+    def test_default_weight_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.w_action_effect_multi, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.w_action_effect_multi, 0.0)
+
+    def test_two_step_consistency_changes_action_effect_loss(self):
+        from soul.config import Config
+        from soul.memory import Episode
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        cfg.train.imagine_horizon = 2
+
+        def losses(weight):
+            cfg.train.w_action_effect_multi = weight
+            soul = Soul(cfg)
+            ep = Episode()
+            enc = soul.enc.encode({'x': 0.0})
+            for _ in range(6):
+                ep.append(enc, np.zeros(1, np.float32), 0.0, 1.0,
+                          np.zeros(cfg.model.goal_dim, np.float32))
+            soul.replay.add_episode(ep)
+            soul.replay.add_episode(ep)
+            batch = soul.replay.sample(2, np.random.default_rng(0))
+            out = soul.trainer.update(batch)
+            self.assertTrue(np.isfinite(out['action_effect']))
+            return out['action_effect']
+
+        off = losses(0.0)
+        on = losses(1.0)
+        self.assertNotAlmostEqual(on, off, places=6)
