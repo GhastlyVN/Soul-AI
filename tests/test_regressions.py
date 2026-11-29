@@ -1274,7 +1274,8 @@ class RolloutPlannerTests(unittest.TestCase):
         cfg.model.plan_elite = 1
         env = PendulumEnv(seed=3)
 
-        for steps, expected in ((1, 3), (3, 9)):
+        # reward_head is called once per rollout step, batched over candidates.
+        for steps, expected in ((1, 1), (3, 3)):
             cfg.model.plan_rollout_steps = steps
             soul = Soul(cfg)
             calls = {'n': 0}
