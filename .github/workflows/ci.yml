@@ -7,8 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: write
+  contents: read
 
 concurrency:
   group: soul-ai-ci-${{ github.workflow }}-${{ github.ref }}
@@ -39,13 +38,4 @@ jobs:
       - name: Validate research split and Confirm boundary
         run: python -m scripts.phase0_validate_protocol
       - name: Run complete regression suite
-        run: |
-          python -m pytest -q 2>&1 | tee pytest-output.txt
-          test ${PIPESTATUS[0]} -eq 0
-      - name: Publish test output
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          { echo "pytest output"; tail -c 6000 pytest-output.txt; } > body.txt
-          gh api repos/GhastlyVN/Soul-AI/issues/97/comments -f body=@body.txt
+        run: python -m pytest -q

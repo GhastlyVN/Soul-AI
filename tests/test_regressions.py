@@ -1272,11 +1272,12 @@ class SalientReplayWindowTests(unittest.TestCase):
 
         ep = self._episode([0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
         buf = ReplayBuffer(100, 2, salient_window_prob=0.0)
-        buf.add_episode(ep)
+        for _ in range(3):
+            buf.add_episode(ep)
 
         batch = buf.sample(3, np.random.default_rng(7))
         rng = np.random.default_rng(7)
-        rng.integers(0, 1, size=3)
+        rng.integers(0, 3, size=3)
         starts = [int(rng.integers(0, 4)) for _ in range(3)]
         expected = np.array([[ep.rewards[s], ep.rewards[s + 1]] for s in starts],
                             dtype=np.float32)
@@ -1286,7 +1287,8 @@ class SalientReplayWindowTests(unittest.TestCase):
         from soul.memory import ReplayBuffer
 
         buf = ReplayBuffer(100, 2, salient_window_prob=1.0)
-        buf.add_episode(self._episode([0.0, 0.0, 0.0, 0.0, 1.0, 0.0]))
+        for _ in range(4):
+            buf.add_episode(self._episode([0.0, 0.0, 0.0, 0.0, 1.0, 0.0]))
 
         for seed in range(20):
             batch = buf.sample(4, np.random.default_rng(seed))
@@ -1296,7 +1298,8 @@ class SalientReplayWindowTests(unittest.TestCase):
         from soul.memory import ReplayBuffer
 
         buf = ReplayBuffer(100, 2, salient_window_prob=1.0)
-        buf.add_episode(self._episode([0.0] * 6))
+        for _ in range(4):
+            buf.add_episode(self._episode([0.0] * 6))
 
         batch = buf.sample(4, np.random.default_rng(11))
         self.assertEqual(batch["rewards"].shape, (4, 2))

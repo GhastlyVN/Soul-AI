@@ -47,7 +47,9 @@ if any(action.shape != (1,) for ep in episodes for action in ep.actions):
 seed_training_rng(cfg.train.seed)
 model = SoulModel(cfg, enc.input_dim)
 trainer = Trainer(model, cfg, enc.input_dim)
-replay = ReplayBuffer(cfg.train.replay_capacity, cfg.train.seq_len)
+replay = ReplayBuffer(
+    cfg.train.replay_capacity, cfg.train.seq_len,
+    float(getattr(cfg.train, "salient_window_prob", 0.0)))
 for episode in episodes:
     replay.add_episode(episode)
 
