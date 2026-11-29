@@ -1238,3 +1238,55 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class ValueBootstrapPlannerTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().model.planner_value_bootstrap, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).model.planner_value_bootstrap, 0.0)
+
+    def test_value_bootstrap_changes_chosen_action(self):
+        import torch
+
+        from soul.config import Config
+        from soul.demo import PendulumEnv
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 3
+        cfg.model.plan_elite = 1
+        env = PendulumEnv(seed=3)
+
+        def pick(boot):
+            cfg.model.planner_value_bootstrap = boot
+            soul = Soul(cfg)
+
+            def fake_step(h, z, a):
+                return h, z, z
+
+            def fake_reward(h, z):
+                return -torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
+
+            def fake_value(h, z):
+                return 2.0 * torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
+
+            soul.model.dynamics.step = fake_step
+            soul.model.action_effect_head = lambda h, z, a: z.new_zeros(z.shape)
+            soul.model.reward_head = fake_reward
+            soul.model.value_head = fake_value
+            action = soul.plan_action(env.reset())
+            return int(np.argmax(action))
+
+        self.assertEqual(pick(0.0), 0)
+        self.assertEqual(pick(1.0), 2)

@@ -331,6 +331,10 @@ class Soul:
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
             scores = (self.model.reward_head(h_next, pred_state)
                       - 0.05 * cand.square().mean(-1))
+            bootstrap = float(self.cfg.model.planner_value_bootstrap)
+            if bootstrap > 0.0:
+                scores = scores + bootstrap * float(self.cfg.train.gamma) * self.model.value_head(
+                    h_next, pred_state)
             penalty = float(self.cfg.model.action_repeat_penalty)
             if exhaustive and penalty > 0.0 and self._cur_ep.actions:
                 recent = self._cur_ep.actions[-20:]
