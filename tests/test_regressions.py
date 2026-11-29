@@ -1256,9 +1256,10 @@ class ContinueSampleWeightTests(unittest.TestCase):
 
         from soul.trainer import continue_sample_weight
 
-        continues = torch.tensor([1.0, 1.0, 1.0, 0.0])
-        w = continue_sample_weight(continues, 4.0)
-        self.assertTrue(torch.allclose(w, torch.tensor([0.5, 0.5, 0.5, 2.5])))
+        continues = torch.tensor([1.0, 1.0, 1.0, 0.0, 0.0])
+        valid = torch.tensor([1.0, 1.0, 1.0, 1.0, 0.0])
+        w = continue_sample_weight(continues, valid, 4.0)
+        self.assertTrue(torch.allclose(w, torch.tensor([0.5, 0.5, 0.5, 2.5, 0.5])))
         self.assertAlmostEqual(float(w.mean()), 1.0, places=5)
 
     def test_zero_bonus_is_unweighted(self):
@@ -1267,4 +1268,5 @@ class ContinueSampleWeightTests(unittest.TestCase):
         from soul.trainer import continue_sample_weight
 
         continues = torch.tensor([1.0, 0.0, 1.0, 0.0])
-        self.assertTrue(torch.equal(continue_sample_weight(continues, 0.0), torch.ones_like(continues)))
+        self.assertTrue(torch.equal(continue_sample_weight(continues, torch.ones_like(continues), 0.0),
+                                    torch.ones_like(continues)))
