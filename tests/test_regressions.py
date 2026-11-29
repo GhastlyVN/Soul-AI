@@ -641,8 +641,8 @@ class SoulRegressionTests(unittest.TestCase):
         os.close(fd)
         try:
             with open(path, 'w', newline='', encoding='utf-8') as handle:
-                handle.write('ep,done,reward,a0,position,position.x\\n')
-                handle.write('0,0,0.0,0.25,1.0,2.0\\n')
+                handle.write('ep,done,reward,a0,position,position.x' + chr(10))
+                handle.write('0,0,0.0,0.25,1.0,2.0' + chr(10))
             with self.assertRaisesRegex(ValueError, 'overlapping observation field paths'):
                 read_csv(path, action_dim=1, goal_dim=0)
         finally:
