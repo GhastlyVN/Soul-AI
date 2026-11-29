@@ -329,8 +329,21 @@ class Soul:
             z_b = z.expand(cand.shape[0], -1)
             h_next, _, _ = self.model.dynamics.step(h_b, z_b, cand)
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
-            scores = (self.model.reward_head(h_next, pred_state)
-                      - 0.05 * cand.square().mean(-1))
+            steps = max(1, int(self.cfg.model.plan_rollout_steps))
+            scores = self.model.reward_head(h_next, pred_state)
+            if steps > 1:
+                # Score the predicted future of the first action, not only
+                # its immediate reward. Holding the candidate fixed keeps
+                # the comparison a pure rollout of that action.
+                roll_h, roll_z = h_next, pred_state
+                gamma = float(self.cfg.train.gamma)
+                for t in range(1, steps):
+                    roll_h, _, _ = self.model.dynamics.step(roll_h, roll_z, cand)
+                    roll_z = roll_z + self.model.action_effect_head(
+                        roll_h, roll_z, cand)
+                    scores = scores + (gamma ** t) * self.model.reward_head(
+                        roll_h, roll_z)
+            scores = scores - 0.05 * cand.square().mean(-1)
             penalty = float(self.cfg.model.action_repeat_penalty)
             if exhaustive and penalty > 0.0 and self._cur_ep.actions:
                 recent = self._cur_ep.actions[-20:]

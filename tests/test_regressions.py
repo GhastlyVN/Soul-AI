@@ -1238,3 +1238,54 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class RolloutPlannerTests(unittest.TestCase):
+    def test_default_rollout_steps_is_one(self):
+        from soul.config import ModelConfig
+
+        self.assertEqual(ModelConfig().plan_rollout_steps, 1)
+
+    def test_rollout_steps_must_be_positive(self):
+        from soul.config import ModelConfig
+
+        with self.assertRaisesRegex(ValueError, 'plan_rollout_steps'):
+            ModelConfig(plan_rollout_steps=0)
+
+    def test_old_config_defaults_to_one_step(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).model.plan_rollout_steps, 1)
+
+    def test_rollout_scores_each_predicted_step(self):
+        import torch
+
+        from soul.config import Config
+        from soul.demo import PendulumEnv
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 3
+        cfg.model.plan_elite = 1
+        env = PendulumEnv(seed=3)
+
+        for steps, expected in ((1, 3), (3, 9)):
+            cfg.model.plan_rollout_steps = steps
+            soul = Soul(cfg)
+            calls = {'n': 0}
+            real = soul.model.reward_head
+
+            class CountingHead(torch.nn.Module):
+                def forward(self, h, z):
+                    calls['n'] += 1
+                    return real(h, z)
+
+            soul.model.reward_head = CountingHead()
+            action = soul.plan_action(env.reset())
+            self.assertEqual(action.shape, (3,))
+            self.assertEqual(calls['n'], expected)

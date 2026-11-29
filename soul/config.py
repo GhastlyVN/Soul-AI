@@ -62,11 +62,16 @@ class ModelConfig:
     plan_samples: int = 96
     plan_elite: int = 10
     plan_iters: int = 4
+    # Roll out a candidate this many steps through the learned dynamics
+    # before scoring it. 1 keeps the original one-step planner.
+    plan_rollout_steps: int = 1
     # Break planner ties toward actions rarely used in the current episode.
     # Only applied when every discrete action is scored (exhaustive planning).
     action_repeat_penalty: float = 0.3
 
     def __post_init__(self):
+        if self.plan_rollout_steps < 1:
+            raise ValueError('plan_rollout_steps must be positive.')
         if self.action_dim < 1:
             raise ValueError('action_dim must be positive.')
         if not 0 <= self.discrete_dim <= self.action_dim:
