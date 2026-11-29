@@ -1238,3 +1238,78 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class SalientReplayWindowTests(unittest.TestCase):
+    @staticmethod
+    def _episode(rewards, dim=1):
+        from soul.memory import Episode
+
+        ep = Episode()
+        enc = {
+            "values": np.zeros(dim, np.float32),
+            "mask": np.zeros(dim, np.float32),
+            "text": np.zeros(dim, np.float32),
+        }
+        for reward in rewards:
+            ep.append(enc, np.zeros(1, np.float32), reward, 1.0,
+                      np.zeros(dim, np.float32))
+        return ep
+
+    def test_default_salient_window_prob_is_zero(self):
+        self.assertEqual(Config().train.salient_window_prob, 0.0)
+        old_cfg = Config.from_dict({"train": {}})
+        self.assertEqual(old_cfg.train.salient_window_prob, 0.0)
+
+    def test_invalid_salient_window_prob_is_rejected(self):
+        from soul.memory import ReplayBuffer
+
+        with self.assertRaisesRegex(ValueError, "salient_window_prob"):
+            ReplayBuffer(10, 2, salient_window_prob=1.5)
+
+    def test_zero_probability_keeps_uniform_sampling_and_rng_stream(self):
+        from soul.memory import ReplayBuffer
+
+        ep = self._episode([0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+        buf = ReplayBuffer(100, 2, salient_window_prob=0.0)
+        buf.add_episode(ep)
+
+        batch = buf.sample(3, np.random.default_rng(7))
+        rng = np.random.default_rng(7)
+        rng.integers(0, 1, size=3)
+        starts = [int(rng.integers(0, 4)) for _ in range(3)]
+        expected = np.array([[ep.rewards[s], ep.rewards[s + 1]] for s in starts],
+                            dtype=np.float32)
+        np.testing.assert_array_equal(batch["rewards"], expected)
+
+    def test_full_probability_uses_only_reward_covering_windows(self):
+        from soul.memory import ReplayBuffer
+
+        buf = ReplayBuffer(100, 2, salient_window_prob=1.0)
+        buf.add_episode(self._episode([0.0, 0.0, 0.0, 0.0, 1.0, 0.0]))
+
+        for seed in range(20):
+            batch = buf.sample(4, np.random.default_rng(seed))
+            self.assertTrue(np.any(np.abs(batch["rewards"]) > 1e-6))
+
+    def test_full_probability_falls_back_when_episode_has_no_reward(self):
+        from soul.memory import ReplayBuffer
+
+        buf = ReplayBuffer(100, 2, salient_window_prob=1.0)
+        buf.add_episode(self._episode([0.0] * 6))
+
+        batch = buf.sample(4, np.random.default_rng(11))
+        self.assertEqual(batch["rewards"].shape, (4, 2))
+        self.assertFalse(np.any(np.abs(batch["rewards"]) > 1e-6))
+
+    def test_soul_propagates_config_to_replay(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.goal_dim = 2
+        cfg.train.salient_window_prob = 0.5
+
+        soul = Soul(cfg)
+
+        self.assertEqual(soul.replay.salient_window_prob, 0.5)

@@ -374,9 +374,13 @@ class Episode:
 class ReplayBuffer:
     """Kho experience, gioi han dung luong bang so ep."""
 
-    def __init__(self, capacity: int = 50000, seq_len: int = 12):
+    def __init__(self, capacity: int = 50000, seq_len: int = 12,
+                 salient_window_prob: float = 0.0):
+        if not 0.0 <= float(salient_window_prob) <= 1.0:
+            raise ValueError("salient_window_prob must be between 0 and 1")
         self.capacity = capacity
         self.seq_len = seq_len
+        self.salient_window_prob = float(salient_window_prob)
         self.episodes: List[Episode] = []
         self._total = 0
 
@@ -429,6 +433,12 @@ class ReplayBuffer:
             ep = cands[ci]
             # `high` = seq + 1 - 1 = seq, de duoc o_{t+1} o buoc cuoi.
             start = rng.integers(0, ep.length - need + 1)
+            if self.salient_window_prob > 0.0 and ep.length > need:
+                salient = [s for s in range(ep.length - need + 1)
+                           if any(abs(float(ep.rewards[s + t])) > 1e-6
+                                  for t in range(seq))]
+                if salient and rng.random() < self.salient_window_prob:
+                    start = salient[int(rng.integers(0, len(salient)))]
             for t in range(seq):
                 s = start + t
                 out['values'][b, t] = ep.values[s]

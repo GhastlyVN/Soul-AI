@@ -155,7 +155,9 @@ class Soul:
         self.trainer = Trainer(self.model, self.cfg, self.enc.input_dim)
 
         # Replay và bộ nhớ nội bộ.
-        self.replay = ReplayBuffer(self.cfg.train.replay_capacity, self.cfg.train.seq_len)
+        self.replay = ReplayBuffer(
+            self.cfg.train.replay_capacity, self.cfg.train.seq_len,
+            float(getattr(self.cfg.train, "salient_window_prob", 0.0)))
         self._cur_ep = Episode()
         self.memory_manager = MemoryManager()
         self.brain = SoulBrain(self)
@@ -540,7 +542,9 @@ class Soul:
 
         # Ưu tiên dữ liệu mới nhất để học ngay.
         if self._cur_ep.length >= tc.seq_len + 1:
-            tmp = ReplayBuffer(capacity=max(1, tc.replay_capacity), seq_len=tc.seq_len)
+            tmp = ReplayBuffer(
+                capacity=max(1, tc.replay_capacity), seq_len=tc.seq_len,
+                salient_window_prob=float(getattr(tc, "salient_window_prob", 0.0)))
             tmp.episodes = [self._cur_ep]
             batch = tmp.sample(1, self.rng)
             if batch is not None:
@@ -700,7 +704,9 @@ class Soul:
         self.obs_norm = ckpt.get('obs_norm', {})
         self.enc.overflow = ckpt['enc_overflow']
         r = ckpt['replay']
-        self.replay = ReplayBuffer(r['capacity'], r['seq_len'])
+        self.replay = ReplayBuffer(
+            r['capacity'], r['seq_len'],
+            float(getattr(self.cfg.train, "salient_window_prob", 0.0)))
         self.replay.episodes = r['episodes']
         # `_total` la bo dem RIENG, khong duoc luu. khong tinh lai thi
         # resume xong replay.size = 0 va capacity khong cat ep cu.

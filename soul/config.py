@@ -258,6 +258,9 @@ class TrainConfig:
     updates_per_batch: int = 2
     warmup_updates: int = 100
     seed: int = 0
+    # Bias replay windows toward sequences that contain a nonzero reward.
+    # Zero keeps the original uniform start sampling and old configs unchanged.
+    salient_window_prob: float = 0.0
 
 
 @dataclass
