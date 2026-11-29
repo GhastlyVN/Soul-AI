@@ -125,9 +125,34 @@ def _nest(row: Dict[str, str], skip: Sequence[str]) -> Any:
     return out
 
 
+def _validate_observation_field_paths(fields: Sequence[str]) -> None:
+    """Reject dotted observation keys that would overwrite scalar/dict siblings."""
+    seen = set()
+    prefixes = set()
+    for field in fields:
+        parts = field.split('.')
+        if not field or any(not part for part in parts):
+            raise ValueError(f'invalid observation field path: {field!r}')
+        if field in seen or field in prefixes:
+            raise ValueError(f'overlapping observation field paths: {field}')
+        for index in range(1, len(parts)):
+            prefix = '.'.join(parts[:index])
+            if prefix in seen:
+                raise ValueError(f'overlapping observation field paths: {field}')
+            prefixes.add(prefix)
+        seen.add(field)
+
+
 def _group(rows: List[Dict[str, str]], action_dim: int, goal_dim: int,
            keys: Sequence[str]) -> List[Dict[str, Any]]:
     """Tach cac dong thanh tung episode."""
+    observation_fields = [
+        key for key in keys
+        if key not in _META
+        and not (key.startswith(_ACTION_PREFIX + '.')
+                 or (len(key) > 1 and key[0] == _ACTION_PREFIX and key[1].isdigit()))
+    ]
+    _validate_observation_field_paths(observation_fields)
     episodes: List[Dict[str, Any]] = []
     cur: Dict[str, Any] = {'obs': [], 'act': [], 'rew': [], 'done': []}
     prev_ep = None
@@ -163,6 +188,12 @@ def read_csv(path: str, action_dim: int, goal_dim: int) -> List[Dict[str, Any]]:
     header = reader.fieldnames
     if header is None:
         return []
+    _validate_observation_field_paths([
+        key for key in header
+        if key not in _META
+        and not (key.startswith(_ACTION_PREFIX + '.')
+                 or (len(key) > 1 and key[0] == _ACTION_PREFIX and key[1].isdigit()))
+    ])
     for row in reader:
         if len(rows) >= MAX_IMPORT_ROWS:
             raise ValueError(f'import file exceeds {MAX_IMPORT_ROWS} row limit')
@@ -400,6 +431,7 @@ def _check_npz_limits(stream, action_dim: int) -> None:
                 raise ValueError(f'import file exceeds {MAX_IMPORT_ROWS} row limit')
 
             obs_names = [name for name in array_shapes if name.startswith('obs__')]
+            _validate_observation_field_paths([name[len('obs__'):] for name in obs_names])
             obs_nodes = 0
             for name in obs_names:
                 field = name[len('obs__'):]

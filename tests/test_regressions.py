@@ -634,6 +634,49 @@ class SoulRegressionTests(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
 
+    def test_read_csv_rejects_overlapping_observation_paths(self):
+        from soul.dataset import read_csv
+
+        fd, path = tempfile.mkstemp(suffix='.csv')
+        os.close(fd)
+        try:
+            with open(path, 'w', newline='', encoding='utf-8') as handle:
+                handle.write('ep,done,reward,a0,position,position.x\\n')
+                handle.write('0,0,0.0,0.25,1.0,2.0\\n')
+            with self.assertRaisesRegex(ValueError, 'overlapping observation field paths'):
+                read_csv(path, action_dim=1, goal_dim=0)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+
+    def test_read_npz_rejects_overlapping_observation_paths_before_numpy_load(self):
+        import soul.dataset as dataset
+
+        fd, path = tempfile.mkstemp(suffix='.npz')
+        os.close(fd)
+        try:
+            for names in (
+                ('obs__position', 'obs__position.x'),
+                ('obs__position.x', 'obs__position'),
+            ):
+                with self.subTest(names=names):
+                    np.savez(
+                        path,
+                        action=np.zeros((1, 1), dtype=np.float32),
+                        **{name: np.zeros(1, dtype=np.float32) for name in names},
+                    )
+                    with patch.object(
+                        dataset.np, 'load',
+                        side_effect=AssertionError('np.load must not materialize conflicting fields'),
+                    ):
+                        with self.assertRaisesRegex(
+                            ValueError, 'overlapping observation field paths'
+                        ):
+                            dataset.read_npz(path, action_dim=1, goal_dim=0)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+
     def test_read_npz_rejects_deep_observation_paths_before_numpy_load(self):
         import soul.dataset as dataset
 
