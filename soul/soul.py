@@ -331,6 +331,13 @@ class Soul:
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
             scores = (self.model.reward_head(h_next, pred_state)
                       - 0.05 * cand.square().mean(-1))
+            penalty = float(self.cfg.model.action_repeat_penalty)
+            if exhaustive and penalty > 0.0 and self._cur_ep.actions:
+                recent = self._cur_ep.actions[-20:]
+                picked = np.argmax(np.stack(recent), axis=-1)
+                counts = np.bincount(picked, minlength=self.cfg.model.action_dim)
+                scores = scores - penalty * torch.as_tensor(
+                    counts / counts.sum(), device=scores.device, dtype=scores.dtype)
             best_action = cand[int(scores.argmax().item())].cpu().numpy().astype(np.float32)
             # Planning is the default action path, so without this the
             # recalled skill only ever biases the rarely used direct path.
