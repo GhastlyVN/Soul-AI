@@ -677,6 +677,52 @@ class SoulRegressionTests(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
 
+    def test_read_npz_memory_budget_scales_with_rows_actions_and_observations(self):
+        import soul.dataset as dataset
+
+        fd, path = tempfile.mkstemp(suffix='.npz')
+        os.close(fd)
+        try:
+            cases = (
+                (10_000, 1, 1),   # tall: row count dominates
+                (2, 128, 64),     # wide: action and observation columns dominate
+            )
+            for row_count, action_dim, observation_count in cases:
+                with self.subTest(
+                    row_count=row_count,
+                    action_dim=action_dim,
+                    observation_count=observation_count,
+                ):
+                    arrays = {
+                        'action': np.zeros((row_count, action_dim), dtype=np.float32),
+                        'reward': np.zeros(row_count, dtype=np.float32),
+                        'done': np.zeros(row_count, dtype=np.int64),
+                        'ep': np.zeros(row_count, dtype=np.int64),
+                    }
+                    arrays.update({
+                        f'obs__field_{index}': np.zeros(row_count, dtype=np.float32)
+                        for index in range(observation_count)
+                    })
+                    np.savez(path, **arrays)
+                    estimated = row_count * (
+                        dataset.NPZ_ROW_OVERHEAD_BYTES
+                        + dataset.NPZ_FIELD_OVERHEAD_BYTES
+                        * (action_dim + observation_count + 3)
+                    )
+                    with patch.object(
+                        dataset, 'MAX_IMPORT_NPZ_MATERIALIZED_BYTES', estimated - 1
+                    ), patch.object(
+                        dataset.np, 'load',
+                        side_effect=AssertionError('np.load must not materialize over-budget rows'),
+                    ):
+                        with self.assertRaisesRegex(
+                            ValueError, 'materialization exceeds the memory budget'
+                        ):
+                            dataset.read_npz(path, action_dim=action_dim, goal_dim=0)
+        finally:
+            if os.path.exists(path):
+                os.remove(path)
+
     def test_read_npz_rejects_deep_observation_paths_before_numpy_load(self):
         import soul.dataset as dataset
 
