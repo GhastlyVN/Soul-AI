@@ -340,7 +340,8 @@ class Soul:
                     counts / counts.sum(), device=scores.device, dtype=scores.dtype)
             prior_w = float(self.cfg.model.planner_policy_prior)
             if prior_w > 0.0 and exhaustive and self.model.policy_head.discrete_dim:
-                log_probs = torch.log_softmax(logits, dim=-1)
+                logits_b = logits.expand(cand.shape[0], -1) if logits.shape[0] == 1 else logits
+                log_probs = torch.log_softmax(logits_b, dim=-1)
                 idx = cand[:, :log_probs.shape[-1]].argmax(-1).unsqueeze(1)
                 scores = scores + prior_w * log_probs.gather(1, idx).squeeze(1)
             best_action = cand[int(scores.argmax().item())].cpu().numpy().astype(np.float32)
