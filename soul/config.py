@@ -228,6 +228,9 @@ class TrainConfig:
     # So buoc de `mix` leo tu 0 len `posterior_mix`.
     slow_posterior_updates: int = 1000
     gamma: float = 0.99
+    # Extra weight for rare episode endings in the continue-head BCE.
+    # 0 keeps the original unweighted loss.
+    continue_sample_weight: float = 0.0
     # Chuẩn hoá lợi thế: chuẩn hoá theo lô làm loss policy ổn định hơn
     # nhiều so với giữ thang tuyệt đối.
     normalize_advantage: bool = True

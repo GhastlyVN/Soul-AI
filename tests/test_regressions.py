@@ -1238,3 +1238,33 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class ContinueSampleWeightTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.continue_sample_weight, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.continue_sample_weight, 0.0)
+
+    def test_weight_helper_upweights_terminals_and_keeps_mean(self):
+        import torch
+
+        from soul.trainer import continue_sample_weight
+
+        continues = torch.tensor([1.0, 1.0, 1.0, 0.0])
+        w = continue_sample_weight(continues, 4.0)
+        self.assertTrue(torch.allclose(w, torch.tensor([0.5, 0.5, 0.5, 2.5])))
+        self.assertAlmostEqual(float(w.mean()), 1.0, places=5)
+
+    def test_zero_bonus_is_unweighted(self):
+        import torch
+
+        from soul.trainer import continue_sample_weight
+
+        continues = torch.tensor([1.0, 0.0, 1.0, 0.0])
+        self.assertTrue(torch.equal(continue_sample_weight(continues, 0.0), torch.ones_like(continues)))

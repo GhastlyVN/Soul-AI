@@ -46,6 +46,12 @@ def reward_sample_weight(rewards):
     return weight / weight.mean().clamp_min(1.0)
 
 
+def continue_sample_weight(continues, bonus):
+    "Weight rare terminal transitions while preserving the batch loss scale."
+    weight = 1.0 + float(bonus) * (continues <= 0.5).float()
+    return weight / weight.mean().clamp_min(1.0)
+
+
 class Trainer:
     """Giu optimizer va tinh loss. Mot lan goi `update` = mot buoc hoc."""
 
@@ -266,7 +272,9 @@ class Trainer:
 
         # --- 4. CONTINUE ---
         pred_cont = m.continue_head(h_seq, z_seq)
-        cont_loss = F.binary_cross_entropy_with_logits(pred_cont, continues)
+        _cw = continue_sample_weight(continues, tc.continue_sample_weight)
+        cont_loss = (F.binary_cross_entropy_with_logits(
+            pred_cont, continues, reduction='none') * _cw).mean()
 
         # --- 5. POLICY + VALUE (trong tuong tuong) ---
         B = h_seq.shape[0]
