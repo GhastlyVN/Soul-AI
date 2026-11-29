@@ -1259,7 +1259,7 @@ class ContinueSampleWeightTests(unittest.TestCase):
         continues = torch.tensor([1.0, 1.0, 1.0, 0.0, 0.0])
         valid = torch.tensor([1.0, 1.0, 1.0, 1.0, 0.0])
         w = continue_sample_weight(continues, valid, 4.0)
-        self.assertTrue(torch.allclose(w, torch.tensor([0.5, 0.5, 0.5, 2.5, 0.5])))
+        self.assertTrue(torch.allclose(w, torch.tensor([5.0, 5.0, 5.0, 25.0, 5.0]) / 9.0))
         self.assertAlmostEqual(float(w.mean()), 1.0, places=5)
 
     def test_zero_bonus_is_unweighted(self):
