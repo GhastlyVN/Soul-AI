@@ -1290,3 +1290,22 @@ class ValueBootstrapPlannerTests(unittest.TestCase):
 
         self.assertEqual(pick(0.0), 0)
         self.assertEqual(pick(1.0), 2)
+    def test_real_value_head_accepts_planner_bootstrap(self):
+        from soul.config import Config
+        from soul.demo import PendulumEnv
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 3
+        cfg.model.plan_elite = 1
+        cfg.model.planner_value_bootstrap = 1.0
+        soul = Soul(cfg)
+
+        action = soul.plan_action(PendulumEnv(seed=5).reset())
+        self.assertEqual(action.shape, (3,))
+        self.assertTrue(np.isfinite(action).all())
