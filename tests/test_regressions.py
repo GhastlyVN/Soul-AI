@@ -1268,6 +1268,14 @@ class ValueBootstrapPlannerTests(unittest.TestCase):
         cfg.model.plan_elite = 1
         env = PendulumEnv(seed=3)
 
+        class Fn(torch.nn.Module):
+            def __init__(self, fn):
+                super().__init__()
+                self.fn = fn
+
+            def forward(self, *args):
+                return self.fn(*args)
+
         def pick(boot):
             cfg.model.planner_value_bootstrap = boot
             soul = Soul(cfg)
@@ -1278,18 +1286,19 @@ class ValueBootstrapPlannerTests(unittest.TestCase):
             def fake_reward(h, z):
                 return -torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
 
-            def fake_value(h, z):
+            def fake_value(h, z, g):
                 return 2.0 * torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
 
             soul.model.dynamics.step = fake_step
-            soul.model.action_effect_head = lambda h, z, a: z.new_zeros(z.shape)
-            soul.model.reward_head = fake_reward
-            soul.model.value_head = fake_value
+            soul.model.action_effect_head = Fn(lambda h, z, a: z.new_zeros(z.shape))
+            soul.model.reward_head = Fn(fake_reward)
+            soul.model.value_head = Fn(fake_value)
             action = soul.plan_action(env.reset())
             return int(np.argmax(action))
 
         self.assertEqual(pick(0.0), 0)
         self.assertEqual(pick(1.0), 2)
+
     def test_real_value_head_accepts_planner_bootstrap(self):
         from soul.config import Config
         from soul.demo import PendulumEnv
