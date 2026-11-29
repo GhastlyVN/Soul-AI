@@ -331,7 +331,7 @@ class Soul:
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
             steps = max(1, int(self.cfg.model.plan_rollout_steps))
             scores = self.model.reward_head(h_next, pred_state)
-            if steps > 1:
+            if steps > 1 and exhaustive:
                 # Score the predicted future of the first action, not only
                 # its immediate reward. Holding the candidate fixed keeps
                 # the comparison a pure rollout of that action.

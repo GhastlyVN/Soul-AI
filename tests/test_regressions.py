@@ -1290,3 +1290,42 @@ class RolloutPlannerTests(unittest.TestCase):
             action = soul.plan_action(env.reset())
             self.assertEqual(action.shape, (3,))
             self.assertEqual(calls['n'], expected)
+    def test_rollout_accumulates_discounted_rewards(self):
+        import torch
+
+        from soul.config import Config
+        from soul.demo import PendulumEnv
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 3
+        cfg.model.plan_elite = 1
+        env = PendulumEnv(seed=3)
+
+        def pick(steps):
+            cfg.model.plan_rollout_steps = steps
+            soul = Soul(cfg)
+            calls = {'n': 0}
+
+            def fake_step(h, z, a):
+                return h, z, z
+
+            def fake_reward(h, z):
+                idx = calls['n']
+                calls['n'] += 1
+                vals = torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
+                return -vals if idx == 0 else 2.0 * vals
+
+            soul.model.dynamics.step = fake_step
+            soul.model.action_effect_head = lambda h, z, a: z.new_zeros(z.shape)
+            soul.model.reward_head = fake_reward
+            action = soul.plan_action(env.reset())
+            return int(np.argmax(action))
+
+        self.assertEqual(pick(1), 0)
+        self.assertEqual(pick(3), 2)
