@@ -205,7 +205,7 @@ class TrainConfig:
     # Day la luc `Soul` thay duoc "neu lam X thi the gioi se di chuyen
     # nhu the nao" — trong logic cua con nguoi, do la su suy doan.
     w_action_effect: float = 0.5
-    # Auxiliary 2-step consistency on the action-effect head. 0 disables it.
+    # Auxiliary 2-step consistency, relative to w_action_effect (0 disables it).
     w_action_effect_multi: float = 0.0
     # Trong so policy TANG so voi ban goc (0.5). Ly do: policy phai
     # thang bang hien trong khung gia tri cua value head. Neu value head

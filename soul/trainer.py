@@ -172,7 +172,7 @@ class Trainer:
             h2 = h_seq[:, 2:].detach()
             p2 = p1 + m.action_effect_head(h2, p1, actions[:, 2:])
             target2 = (post_mu[:, 2:] - post_mu[:, :-2]).detach()
-            valid2 = transition_valid[:, 2:].unsqueeze(-1)
+            valid2 = (valid[:, 2:] * transition_valid[:, 2:]).unsqueeze(-1)
             ae2 = (F.mse_loss(p2, target2, reduction='none') * valid2).sum()
             ae2 = ae2 / valid2.sum().clamp_min(1.0)
             ae_loss = ae_loss + multi * ae2
