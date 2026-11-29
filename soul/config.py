@@ -65,6 +65,9 @@ class ModelConfig:
     # Break planner ties toward actions rarely used in the current episode.
     # Only applied when every discrete action is scored (exhaustive planning).
     action_repeat_penalty: float = 0.3
+    # Subtract this weight times predicted termination probability from
+    # exhaustive planner scores. 0 keeps the existing reward-only scoring.
+    planner_continue_penalty: float = 0.0
 
     def __post_init__(self):
         if self.action_dim < 1:

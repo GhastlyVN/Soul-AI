@@ -338,6 +338,10 @@ class Soul:
                 counts = np.bincount(picked, minlength=self.cfg.model.action_dim)
                 scores = scores - penalty * torch.as_tensor(
                     counts / counts.sum(), device=scores.device, dtype=scores.dtype)
+            term = float(self.cfg.model.planner_continue_penalty)
+            if term > 0.0:
+                cont_prob = torch.sigmoid(self.model.continue_head(h_next, pred_state))
+                scores = scores - term * (1.0 - cont_prob)
             best_action = cand[int(scores.argmax().item())].cpu().numpy().astype(np.float32)
             # Planning is the default action path, so without this the
             # recalled skill only ever biases the rarely used direct path.
