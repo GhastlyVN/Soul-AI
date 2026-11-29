@@ -40,6 +40,12 @@ def _kl_normal(mu_p, lv_p, mu_q, lv_q):
                   + ((mu_q - mu_p) ** 2) / lv_p.exp())
 
 
+def reward_sample_weight(rewards):
+    "Weight sparse rewards 4x while preserving the batch loss scale."
+    weight = 1.0 + 4.0 * (rewards.abs() > 1e-6).float()
+    return weight / weight.mean().clamp_min(1.0)
+
+
 class Trainer:
     """Giu optimizer va tinh loss. Mot lan goi `update` = mot buoc hoc."""
 
@@ -240,7 +246,11 @@ class Trainer:
         # MSE let a few large rewards dominate the head and hurt held-out
         # R2 (-0.47 -> -0.38 median on the smoke split); Huber keeps the
         # same normalized target but caps each outlier's gradient.
-        rew_pred_loss = F.huber_loss(pred_rew, rewards_n, delta=1.0)
+        _rl = F.huber_loss(pred_rew, rewards_n, reduction='none', delta=1.0)
+        # Sparse rewards carry the useful signal; weighting them keeps
+        # zero-reward steps from drowning the head.
+        _rw = reward_sample_weight(rewards)
+        rew_pred_loss = (_rl * _rw).mean()
         # Cap nhat thong ke tren CHINH phan thuong thuc, khong phai ban
         # chuan hoa — nen khong feedback vo hinh.
         # `.item()` de giu lai float thuan: tensor dua vao checkpoint se

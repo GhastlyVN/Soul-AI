@@ -1220,3 +1220,18 @@ class RewardStatsWarmupTests(unittest.TestCase):
 
         self.assertEqual(soul.trainer._reward_stats['mean'], 0.0)
         self.assertEqual(soul.trainer._reward_stats['std'], 1.0)
+
+
+class RewardSampleWeightTests(unittest.TestCase):
+    def test_nonzero_rewards_get_four_times_weight(self):
+        import torch
+
+        from soul.trainer import reward_sample_weight
+
+        rewards = torch.tensor([[0.0, 0.1, -0.2, 0.0]])
+        weights = reward_sample_weight(rewards)
+        torch.testing.assert_close(
+            weights,
+            torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
+            rtol=1e-6, atol=1e-6)
+        self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
