@@ -1291,7 +1291,8 @@ class PolicyPriorPlannerTests(unittest.TestCase):
             soul.model.reward_head = Fn(fake_reward)
             soul.model.policy_head.logits = torch.nn.Parameter(
                 torch.tensor([[-5.0, 0.0, 5.0]]))
-            soul.model.policy_head.forward = lambda h, z, g: (None, None, soul.model.policy_head.logits)
+            soul.model.policy_head.forward = lambda h, z, g: (
+                None, None, soul.model.policy_head.logits.expand(h.shape[0], -1))
             action = soul.plan_action(env.reset())
             return int(np.argmax(action))
 
