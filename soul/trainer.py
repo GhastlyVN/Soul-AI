@@ -46,6 +46,19 @@ def reward_sample_weight(rewards):
     return weight / weight.mean().clamp_min(1.0)
 
 
+def nstep_returns(rewards, continues, valid, gamma, n):
+    "Truncated discounted returns; n=1 reproduces the immediate reward."
+    out = rewards.clone()
+    discount = torch.ones_like(rewards)
+    for k in range(1, int(n)):
+        width = rewards.shape[1] - k
+        if width <= 0:
+            break
+        discount = discount[:, :width] * gamma * continues[:, :width] * valid[:, :width]
+        out[:, :width] += discount * rewards[:, k:] * valid[:, k:]
+    return out
+
+
 class Trainer:
     """Giu optimizer va tinh loss. Mot lan goi `update` = mot buoc hoc."""
 
@@ -240,7 +253,8 @@ class Trainer:
         rew_stats = self._reward_stats
         # A collapsed EMA std (constant-reward episodes) would otherwise
         # turn one ordinary reward into a million-scale target.
-        rewards_n = ((rewards - rew_stats['mean'])
+        rew_target = nstep_returns(rewards, continues, valid, tc.gamma, tc.reward_nstep)
+        rewards_n = ((rew_target - rew_stats['mean'])
                      / max(rew_stats['std'], 1e-6)).clamp(-10.0, 10.0)
         pred_rew = m.reward_head(h_seq, z_seq)
         # MSE let a few large rewards dominate the head and hurt held-out

@@ -1238,3 +1238,38 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class RewardNstepTests(unittest.TestCase):
+    def test_default_is_one(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.reward_nstep, 1)
+
+    def test_old_config_defaults_to_one(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.reward_nstep, 1)
+
+    def test_nstep_helper_math(self):
+        import torch
+
+        from soul.trainer import nstep_returns
+
+        rewards = torch.tensor([[1.0, 2.0, 3.0, 4.0]])
+        continues = torch.ones_like(rewards)
+        valid = torch.ones_like(rewards)
+        self.assertTrue(torch.equal(nstep_returns(rewards, continues, valid, 0.5, 1), rewards))
+        got = nstep_returns(rewards, continues, valid, 0.5, 2)
+        self.assertTrue(torch.allclose(got, torch.tensor([[2.0, 3.5, 5.0, 4.0]])))
+
+    def test_terminal_blocks_bootstrap(self):
+        import torch
+
+        from soul.trainer import nstep_returns
+
+        rewards = torch.tensor([[1.0, 2.0, 3.0]])
+        continues = torch.tensor([[1.0, 0.0, 1.0]])
+        valid = torch.ones_like(rewards)
+        got = nstep_returns(rewards, continues, valid, 0.5, 3)
+        self.assertTrue(torch.allclose(got, torch.tensor([[2.0, 2.0, 3.0]])))

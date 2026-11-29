@@ -228,6 +228,9 @@ class TrainConfig:
     # So buoc de `mix` leo tu 0 len `posterior_mix`.
     slow_posterior_updates: int = 1000
     gamma: float = 0.99
+    # Reward head target: discounted sum of this many real steps.
+    # 1 is the original immediate-reward target.
+    reward_nstep: int = 1
     # Chuẩn hoá lợi thế: chuẩn hoá theo lô làm loss policy ổn định hơn
     # nhiều so với giữ thang tuyệt đối.
     normalize_advantage: bool = True
