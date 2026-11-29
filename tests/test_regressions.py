@@ -1286,7 +1286,7 @@ class ContinueAwarePlannerTests(unittest.TestCase):
                 return h2, z, z
 
             def fake_reward(h, z):
-                return 1.0 - 0.1 * torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
+                return torch.zeros(h.shape[0], device=h.device, dtype=h.dtype)
 
             def fake_cont(h, z):
                 return 10.0 * h[:, 0] - 5.0
