@@ -339,7 +339,7 @@ class Soul:
                 scores = scores - penalty * torch.as_tensor(
                     counts / counts.sum(), device=scores.device, dtype=scores.dtype)
             term = float(self.cfg.model.planner_continue_penalty)
-            if term > 0.0:
+            if term > 0.0 and exhaustive:
                 cont_prob = torch.sigmoid(self.model.continue_head(h_next, pred_state))
                 scores = scores - term * (1.0 - cont_prob)
             best_action = cand[int(scores.argmax().item())].cpu().numpy().astype(np.float32)

@@ -1281,13 +1281,15 @@ class ContinueAwarePlannerTests(unittest.TestCase):
             soul = Soul(cfg)
 
             def fake_step(h, z, a):
-                return h, z, z
+                h2 = h.clone()
+                h2[:, 0] = a.argmax(-1).float()
+                return h2, z, z
 
             def fake_reward(h, z):
                 return 1.0 - 0.1 * torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
 
             def fake_cont(h, z):
-                return -5.0 + 5.0 * torch.arange(h.shape[0], device=h.device, dtype=h.dtype)
+                return 10.0 * h[:, 0] - 5.0
 
             soul.model.dynamics.step = fake_step
             soul.model.action_effect_head = Fn(lambda h, z, a: z.new_zeros(z.shape))
