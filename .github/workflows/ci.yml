@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: soul-ai-ci-${{ github.workflow }}-${{ github.ref }}
@@ -47,4 +48,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           { echo "pytest output"; tail -c 6000 pytest-output.txt; } > body.txt
-          gh api repos/GhastlyVN/Soul-AI/commits/$GITHUB_SHA/comments -f body=@body.txt
+          gh api repos/GhastlyVN/Soul-AI/issues/97/comments -f body=@body.txt
