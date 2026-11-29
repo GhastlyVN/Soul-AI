@@ -303,8 +303,7 @@ class Decoder(nn.Module):
 class RewardHead(nn.Module):
     def __init__(self, hidden, latent):
         super().__init__()
-        # Sparse rewards generalize better with a low-capacity head.
-        self.net = nn.Linear(hidden + latent, 1)
+        self.net = mlp([hidden + latent, hidden, 1])
 
     def forward(self, h, z):
         return self.net(torch.cat([h, z], dim=-1)).squeeze(-1)

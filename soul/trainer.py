@@ -41,8 +41,9 @@ def _kl_normal(mu_p, lv_p, mu_q, lv_q):
 
 
 def reward_sample_weight(rewards):
-    "Sparse rewards carry the learning signal; weight them 4x."
-    return 1.0 + 4.0 * (rewards.abs() > 1e-6).float()
+    "Weight sparse rewards 4x while preserving the batch loss scale."
+    weight = 1.0 + 4.0 * (rewards.abs() > 1e-6).float()
+    return weight / weight.mean().clamp_min(1.0)
 
 
 class Trainer:
