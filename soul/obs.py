@@ -165,6 +165,19 @@ class ObsEncoder:
                            count_overflow=count_overflow)
             return
 
+        if (self.cfg.onehot_cells and prefix == 'patch'
+                and isinstance(node, np.ndarray) and node.ndim == 2):
+            for index in np.ndindex(node.shape):
+                suffix = ''.join(f'[{i}]' for i in index)
+                value = int(node[index])
+                for category in range(7):
+                    slot = self._slot(f'{prefix}{suffix}.onehot{category}')
+                    if slot < 0:
+                        continue
+                    values[slot] = 1.0 if value == category else 0.0
+                    mask[slot] = 1.0
+            return
+
         if isinstance(node, np.ndarray):
             # Arrays with spatial dimensions are features, not a single
             # shape/count feature: preserve each cell under a stable path.

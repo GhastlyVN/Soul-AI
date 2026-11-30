@@ -1238,3 +1238,30 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class OneHotPatchTests(unittest.TestCase):
+    def test_default_is_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config().obs.onehot_cells)
+
+    def test_old_config_defaults_to_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config.from_dict({}).obs.onehot_cells)
+
+    def test_patch_is_one_hot_when_enabled(self):
+        import numpy as np
+
+        from soul.config import Config
+        from soul.obs import ObsEncoder
+
+        cfg = Config(device='cpu')
+        cfg.obs.onehot_cells = True
+        cfg.obs.max_features = 512
+        enc = ObsEncoder(cfg.obs)
+        out = enc.encode({'patch': np.array([[1, 5], [6, 0]])})
+        for i, value in enumerate([1, 5, 6, 0]):
+            row = [out['values'][enc.schema[f'patch[{i // 2}][{i % 2}].onehot{c}']] for c in range(7)]
+            self.assertEqual(row, [1.0 if c == value else 0.0 for c in range(7)])

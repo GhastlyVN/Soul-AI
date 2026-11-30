@@ -23,6 +23,9 @@ class ObsConfig:
     # Thang thời gian: nếu trường `time` đang đo theo số bước, ta nên
     # chuẩn hóa theo cả phạm vi bài toán để không bị bão hòa sớm.
     time_scale: float = 200.0
+    # Encode small integer grid cells as one-hot bits instead of squashed
+    # ordinal numbers. Requires enough max_features for n_cells * n_values.
+    onehot_cells: bool = False
 
     def __post_init__(self):
         if self.max_features < 1:
