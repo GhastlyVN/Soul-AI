@@ -251,6 +251,21 @@ class Trainer:
         # zero-reward steps from drowning the head.
         _rw = reward_sample_weight(rewards)
         rew_pred_loss = (_rl * _rw).mean()
+
+        # DAgger-style covariate-shift correction: the planner never sees
+        # posterior states, it scores z + action_effect from detached inputs.
+        # Train the same head on that exact input distribution without moving
+        # the encoder, dynamics, or action-effect head.
+        planner_reward_loss = rewards_n.new_zeros(())
+        if tc.planner_reward_weight > 0.0:
+            plan_h = h_seq[:, 1:].detach()
+            plan_z = post_mu[:, :-1].detach() + ae_pred.detach()
+            plan_r = rewards_n[:, 1:]
+            plan_w = _rw[:, 1:] * valid[:, 1:]
+            plan_l = F.huber_loss(
+                m.reward_head(plan_h, plan_z), plan_r,
+                reduction='none', delta=1.0)
+            planner_reward_loss = (plan_l * plan_w).sum() / plan_w.sum().clamp_min(1.0)
         # Cap nhat thong ke tren CHINH phan thuong thuc, khong phai ban
         # chuan hoa — nen khong feedback vo hinh.
         # `.item()` de giu lai float thuan: tensor dua vao checkpoint se
@@ -336,7 +351,8 @@ class Trainer:
 
         total = (tc.w_recon * recon + tc.w_kl * kl + tc.w_reward * rew_pred_loss
                  + tc.w_continue * cont_loss + tc.w_action_effect * ae_loss
-                 + tc.w_value * value_loss + ent_w * ent_loss)
+                 + tc.w_value * value_loss + ent_w * ent_loss
+                 + tc.planner_reward_weight * planner_reward_loss)
 
         self.optimizer.zero_grad(set_to_none=True)
         total.backward()
@@ -363,6 +379,7 @@ class Trainer:
             'recon_num': float(recon_num.item()),
             'kl': float(kl.item()),
             'reward': float(rew_pred_loss.item()),
+            'planner_reward': float(planner_reward_loss.item()),
             'continue': float(cont_loss.item()),
             'action_effect': float(ae_loss.item()),
             'policy': float(policy_loss.item()),
