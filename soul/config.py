@@ -231,6 +231,9 @@ class TrainConfig:
     # Chuẩn hoá lợi thế: chuẩn hoá theo lô làm loss policy ổn định hơn
     # nhiều so với giữ thang tuyệt đối.
     normalize_advantage: bool = True
+    # Subtract detached V(s_t) from the imagined lambda return in the actor
+    # loss (A2C/GAE baseline). 0 keeps the raw-return actor gradient.
+    advantage_baseline: bool = False
     # Entropy bonus trong TUONG TUONG (xem imagine.py).
     #
     # Gia tri do duoc bang SO DO, khong phai chon theo cam tinh:

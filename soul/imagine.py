@@ -46,7 +46,7 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
                          goal: torch.Tensor, reward_head, continue_head,
                          value_head, policy_head,
                          gamma: float, lam: float = 0.95,
-                         horizon: int = 12) -> Dict[str, torch.Tensor]:
+                         horizon: int = 12,\n                         advantage_baseline: bool = False) -> Dict[str, torch.Tensor]:
     """Mo chuoi tuong tuong va tra ve loss actor + critic.
 
     h0, z0 : (B, hidden) / (B, latent) — trang thai cuoi cua chuoi that.
@@ -206,7 +206,11 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
     # `v_lam` da la muc tieu chuan hoa roi (do reward head hoc tren
     # phan thuong chuan hoa), nen chuan hoa them mot lan thuong an
     # dinh — dung de so sanh giua cac lan chay.
-    actor = -(v_lam * w).sum() / (w.sum() * B)
+    if advantage_baseline:
+        adv = v_lam - vs.detach()
+        actor = -(adv * w).sum() / (w.sum() * B)
+    else:
+        actor = -(v_lam * w).sum() / (w.sum() * B)
 
     # Entropy: giu muc kham pha cua mau trong tuong tuong.
     #

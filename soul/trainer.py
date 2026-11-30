@@ -301,7 +301,9 @@ class Trainer:
         img = imagine_actor_critic(
             m, h_seq[:, -1], z_seq[:, -1], goal_t[:, -1],
             m.reward_head, m.continue_head, m.value_head, m.policy_head,
-            tc.gamma, getattr(tc, 'lam', 0.95), tc.imagine_horizon)
+            tc.gamma, getattr(tc, 'lam', 0.95), tc.imagine_horizon,
+            advantage_baseline=tc.advantage_baseline)
+
 
         policy_loss = img['actor']
         value_loss = img['critic']
