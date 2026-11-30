@@ -457,7 +457,7 @@ def orthogonal_init_weights(module):
     """Orthogonal init for 2D weights; biases and 1D params stay unchanged."""
     if isinstance(module, (nn.Linear, nn.GRUCell)):
         for name, param in module.named_parameters():
-            if name.endswith('weight') and param.dim() >= 2:
+            if 'weight' in name and param.dim() >= 2:
                 nn.init.orthogonal_(param)
 
 
