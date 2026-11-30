@@ -89,6 +89,9 @@ class TrainConfig:
     lr: float = 3e-4
     weight_decay: float = 0.0
     grad_clip: float = 100.0
+    # Planner scores each action against the no-action reward estimate
+    # (counterfactual/difference reward). False keeps raw reward scores.
+    counterfactual_planner: bool = False
 
     # Toc do hoc rieng cho CAC DAU DU DOAN (reward, value, continue, policy,
     # decoder). Tang bieu dien (encoder + dynamics) van dung `lr` ben tren.

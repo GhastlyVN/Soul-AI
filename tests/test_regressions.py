@@ -1238,3 +1238,48 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class CounterfactualPlannerTests(unittest.TestCase):
+    def test_default_is_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config().train.counterfactual_planner)
+
+    def test_old_config_defaults_to_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config.from_dict({}).train.counterfactual_planner)
+
+    def test_enabled_planning_is_finite(self):
+        import numpy as np
+
+        from minicraft.env import MiniCraftEnv
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 6
+        cfg.train.updates_per_batch = 1
+        cfg.train.counterfactual_planner = True
+        soul = Soul(cfg)
+        env = MiniCraftEnv(seed=7, max_ticks=20)
+        obs = env.observe()
+        for _ in range(80):
+            action = int(np.argmax(soul.act(obs)))
+            self.assertTrue(np.isfinite(action))
+            obs, reward, done, _info = env.step(action)
+            soul.observe(obs, np.eye(9, dtype=np.float32)[action], reward, done)
+            soul.learn()
+            if soul.trainer.updates > 0:
+                break
+            if done:
+                obs = env.reset()
+        self.assertGreater(soul.trainer.updates, 0)
