@@ -80,7 +80,7 @@ class Trainer:
             weight_decay=self.tc.weight_decay)
         self.obs_dim = obs_dim
         self.updates = 0
-        self.reward_ema_decay = float(tc.reward_ema)
+        self.reward_ema_decay = float(self.tc.reward_ema)
         self.reward_ema = None
         self._reward_live = None
         # Thong ke chuan hoa phan thuong, dung cho reward head va cho
