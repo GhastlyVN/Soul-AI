@@ -104,7 +104,10 @@ def health(soul: Soul, n_batches: int = 4) -> Optional[Dict[str, float]]:
                     ae_errs.append(float(
                         ((pred_delta[valid_ae] - true_delta[valid_ae]) ** 2).mean()))
             dec = soul.model.decoder(h, z)
-            pr = soul.model.reward_head(h, z)
+            if getattr(soul.model.reward_head, 'uses_action', False):
+                pr = soul.model.reward_head(h, z, ac)
+            else:
+                pr = soul.model.reward_head(h, z)
 
             n = min(pr.numel(), rw.numel())
             # reward head học trên phần thưởng ĐÃ CHUẨN HÓA. Muốn đo
@@ -153,7 +156,10 @@ def health(soul: Soul, n_batches: int = 4) -> Optional[Dict[str, float]]:
                 hh, mu, lv = soul.model.dynamics.step(hh, zz, applied_aa)
                 from .model import _logvar_to_std
                 zz = mu + torch.randn_like(mu) * _logvar_to_std(lv)
-                rt.append(soul.model.reward_head(hh, zz).squeeze(-1))
+                if getattr(soul.model.reward_head, 'uses_action', False):
+                    rt.append(soul.model.reward_head(hh, zz, applied_aa).squeeze(-1))
+                else:
+                    rt.append(soul.model.reward_head(hh, zz).squeeze(-1))
                 vl.append(soul.model.value_head(hp, zp, gl[:, -1]).squeeze(-1))
             rt = torch.stack(rt, 1)
             vl = torch.stack(vl, 1)

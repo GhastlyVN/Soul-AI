@@ -248,7 +248,11 @@ def cem_first_action(soul, h, z, horizon, iters, pop, elite, act_lo, act_hi):
             # the prior's next latent is not the state the action-effect
             # head was trained to predict.
             zz = zz + soul.model.action_effect_head(hh, zz, candidate)
-            tot = tot + gamma ** t * soul.model.reward_head(hh, zz).squeeze(-1)
+            if getattr(soul.model.reward_head, 'uses_action', False):
+                rew = soul.model.reward_head(hh, zz, candidate)
+            else:
+                rew = soul.model.reward_head(hh, zz)
+            tot = tot + gamma ** t * rew.squeeze(-1)
         idx = torch.topk(tot, elite).indices
         el = cand[idx]
         mu = mu + 0.3 * (el.mean(0, keepdim=True) - mu)
