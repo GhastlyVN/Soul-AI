@@ -46,7 +46,8 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
                          goal: torch.Tensor, reward_head, continue_head,
                          value_head, policy_head,
                          gamma: float, lam: float = 0.95,
-                         horizon: int = 12) -> Dict[str, torch.Tensor]:
+                         horizon: int = 12,
+                         value_huber_delta: float = 0.0) -> Dict[str, torch.Tensor]:
     """Mo chuoi tuong tuong va tra ve loss actor + critic.
 
     h0, z0 : (B, hidden) / (B, latent) — trang thai cuoi cua chuoi that.
@@ -181,7 +182,11 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
 
     next_values = lam_return(with_grad=False)
 
-    value_loss = F.mse_loss(vs, next_values)
+    if value_huber_delta > 0.0:
+        value_loss = F.huber_loss(
+            vs, next_values, delta=float(value_huber_delta))
+    else:
+        value_loss = F.mse_loss(vs, next_values)
 
     # --- Actor: TOI DA LAM CHAU LAM DOI ---
     #

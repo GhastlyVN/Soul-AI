@@ -1238,3 +1238,41 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class ValueHuberTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.value_huber_delta, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.value_huber_delta, 0.0)
+
+    def test_enabled_loss_is_finite(self):
+        import numpy as np
+        import torch
+
+        from soul.config import Config
+        from soul.imagine import imagine_actor_critic
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        soul = Soul(cfg)
+        h0 = torch.zeros(1, cfg.model.hidden_dim)
+        z0 = torch.zeros(1, cfg.model.latent_dim)
+        goal = torch.zeros(1, cfg.model.goal_dim)
+        result = imagine_actor_critic(
+            soul.model, h0, z0, goal, soul.model.reward_head,
+            soul.model.continue_head, soul.model.value_head,
+            soul.model.policy_head, cfg.train.gamma, horizon=2,
+            value_huber_delta=1.0)
+        self.assertTrue(np.isfinite(float(result['critic')))
