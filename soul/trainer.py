@@ -103,7 +103,10 @@ class Trainer:
         valid = self._to_tensor(batch['valid'])
 
         # Ghep 3 phan cua vector hoa thanh mot dau vao cua encoder/decoder.
-        obs_in = torch.cat([values, masks, texts], dim=-1)
+        obs_values = values
+        if tc.denoise_noise > 0.0:
+            obs_values = values + torch.randn_like(values) * tc.denoise_noise
+        obs_in = torch.cat([obs_values, masks, texts], dim=-1)
         mask_weight = masks.mean(dim=(0, 1)).clamp(min=1.0 / max(1, masks.shape[-1]))
         # Trong so mot theo nhung o thuong xuyen co du lieu. O nao
         # hiem khi xuat hien thi co trong so nho -> it dung sai
