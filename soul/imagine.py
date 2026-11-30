@@ -46,7 +46,8 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
                          goal: torch.Tensor, reward_head, continue_head,
                          value_head, policy_head,
                          gamma: float, lam: float = 0.95,
-                         horizon: int = 12,\n                         advantage_baseline: bool = False) -> Dict[str, torch.Tensor]:
+                         horizon: int = 12,
+                         advantage_baseline: bool = False) -> Dict[str, torch.Tensor]:
     """Mo chuoi tuong tuong va tra ve loss actor + critic.
 
     h0, z0 : (B, hidden) / (B, latent) — trang thai cuoi cua chuoi that.
