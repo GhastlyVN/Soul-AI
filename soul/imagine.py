@@ -184,7 +184,8 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
                 boot = (vs_t[:, t + 1] if target_value_head is not None
                         else vs[:, t + 1]).detach()
             else:
-                boot = v_h            v_t = rts[:, t] + gamma * cont[:, t] * (
+                boot = v_h
+            v_t = rts[:, t] + gamma * cont[:, t] * (
                 (1.0 - lam) * boot + lam * v_next)
             seq[t] = v_t if with_grad else v_t.detach()
             v_next = v_t
