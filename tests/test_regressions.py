@@ -1275,4 +1275,4 @@ class ValueHuberTests(unittest.TestCase):
             soul.model.continue_head, soul.model.value_head,
             soul.model.policy_head, cfg.train.gamma, horizon=2,
             value_huber_delta=1.0)
-        self.assertTrue(np.isfinite(float(result['critic')))
+        self.assertTrue(np.isfinite(float(result['critic'])))
