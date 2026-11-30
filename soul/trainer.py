@@ -178,7 +178,7 @@ class Trainer:
                 if width <= 0:
                     break
                 batch = post_mu.shape[0]
-                h_k = h_seq[:, :width].reshape(batch * width, m.hidden)
+                h_k = h_seq[:, :width].detach().reshape(batch * width, m.hidden)
                 z_k = z_seq[:, :width].detach().reshape(batch * width, m.latent)
                 for j in range(1, k + 1):
                     a_j = actions[:, j:j + width].reshape(

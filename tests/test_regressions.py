@@ -1281,6 +1281,7 @@ class LatentOvershootingTests(unittest.TestCase):
             for row in rows:
                 if isinstance(row, dict) and 'overshoot' in row:
                     self.assertTrue(np.isfinite(row['overshoot']))
+                    self.assertGreater(row['overshoot'], 0.0)
                     self.assertGreater(soul.trainer.updates, 0)
                     return
             if done:
