@@ -85,7 +85,7 @@ class Trainer:
         # Thong ke chuan hoa phan thuong, dung cho reward head va cho
         # phan thuong trong tuong tuong (ca hai cung mot don vi).
         self._reward_stats = {'mean': 0.0, 'std': 1.0}
-        self.value_ema = float(getattr(tc, 'value_ema', 0.0))
+        self.value_ema = float(getattr(self.tc, 'value_ema', 0.0))
         self._value_target = None
 
     # ---------------------------------------------------------------
