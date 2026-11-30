@@ -80,9 +80,29 @@ class Trainer:
             weight_decay=self.tc.weight_decay)
         self.obs_dim = obs_dim
         self.updates = 0
+        self.reward_ema_decay = float(tc.reward_ema)
+        self.reward_ema = None
+        self._reward_live = None
         # Thong ke chuan hoa phan thuong, dung cho reward head va cho
         # phan thuong trong tuong tuong (ca hai cung mot don vi).
         self._reward_stats = {'mean': 0.0, 'std': 1.0}
+
+    def swap_reward_ema(self, use_ema: bool) -> None:
+        if not self.reward_ema:
+            return
+        sd = self.model.reward_head.state_dict()
+        if use_ema:
+            if self._reward_live is not None:
+                return
+            self._reward_live = {k: v.detach().clone() for k, v in sd.items()}
+            with torch.no_grad():
+                for k, v in sd.items():
+                    v.copy_(self.reward_ema[k])
+        elif self._reward_live is not None:
+            with torch.no_grad():
+                for k, v in sd.items():
+                    v.copy_(self._reward_live[k])
+            self._reward_live = None
 
     # ---------------------------------------------------------------
     def _to_tensor(self, arr):
@@ -352,6 +372,16 @@ class Trainer:
         grad_norm = torch.nn.utils.clip_grad_norm_(
             self.model.parameters(), self.tc.grad_clip)
         self.optimizer.step()
+        if 0.0 < self.reward_ema_decay < 1.0:
+            with torch.no_grad():
+                sd = m.reward_head.state_dict()
+                if self.reward_ema is None:
+                    self.reward_ema = {k: v.detach().clone()
+                                       for k, v in sd.items()}
+                else:
+                    for k, v in sd.items():
+                        self.reward_ema[k].mul_(self.reward_ema_decay).add_(
+                            v.detach(), alpha=1.0 - self.reward_ema_decay)
         self.updates += 1
 
         return {

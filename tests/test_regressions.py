@@ -1238,3 +1238,67 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class RewardEmaTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.reward_ema, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.reward_ema, 0.0)
+
+    def test_ema_swap_restores_live_weights(self):
+        import torch
+
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.train.reward_ema = 0.9
+        soul = Soul(cfg)
+        sd = soul.model.reward_head.state_dict()
+        live = {k: v.detach().clone() for k, v in sd.items()}
+        soul.trainer.reward_ema = {k: v.detach().clone() + 0.1
+                                   for k, v in sd.items()}
+        soul.trainer.swap_reward_ema(True)
+        soul.trainer.swap_reward_ema(False)
+        for k, v in sd.items():
+            self.assertTrue(torch.allclose(v, live[k]))
+
+    def test_enabled_planning_is_finite(self):
+        import numpy as np
+
+        from minicraft.env import MiniCraftEnv
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 6
+        cfg.train.updates_per_batch = 1
+        cfg.train.reward_ema = 0.99
+        soul = Soul(cfg)
+        env = MiniCraftEnv(seed=7, max_ticks=20)
+        obs = env.observe()
+        for _ in range(80):
+            action = int(np.argmax(soul.act(obs)))
+            self.assertTrue(np.isfinite(action))
+            obs, reward, done, _info = env.step(action)
+            soul.observe(obs, np.eye(9, dtype=np.float32)[action], reward, done)
+            soul.learn()
+            if soul.trainer.updates > 0:
+                break
+            if done:
+                obs = env.reset()
+        self.assertGreater(soul.trainer.updates, 0)
+        self.assertIsNone(soul.trainer._reward_live)

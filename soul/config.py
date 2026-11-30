@@ -89,6 +89,10 @@ class TrainConfig:
     lr: float = 3e-4
     weight_decay: float = 0.0
     grad_clip: float = 100.0
+    # Polyak average of reward-head weights, used only by planner scoring.
+    # 0 disables; values in (0, 1) smooth action scores without changing
+    # training, adding parameters, or changing checkpoint contents.
+    reward_ema: float = 0.0
 
     # Toc do hoc rieng cho CAC DAU DU DOAN (reward, value, continue, policy,
     # decoder). Tang bieu dien (encoder + dynamics) van dung `lr` ben tren.

@@ -329,8 +329,12 @@ class Soul:
             z_b = z.expand(cand.shape[0], -1)
             h_next, _, _ = self.model.dynamics.step(h_b, z_b, cand)
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
-            scores = (self.model.reward_head(h_next, pred_state)
-                      - 0.05 * cand.square().mean(-1))
+            self.trainer.swap_reward_ema(True)
+            try:
+                scores = (self.model.reward_head(h_next, pred_state)
+                          - 0.05 * cand.square().mean(-1))
+            finally:
+                self.trainer.swap_reward_ema(False)
             penalty = float(self.cfg.model.action_repeat_penalty)
             if exhaustive and penalty > 0.0 and self._cur_ep.actions:
                 recent = self._cur_ep.actions[-20:]
