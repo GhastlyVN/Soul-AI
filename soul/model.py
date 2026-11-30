@@ -453,6 +453,14 @@ class ValueHead(nn.Module):
         return self.net(torch.cat([h, z, goal], dim=-1)).squeeze(-1)
 
 
+def orthogonal_init_weights(module):
+    """Orthogonal init for 2D weights; biases and 1D params stay unchanged."""
+    if isinstance(module, (nn.Linear, nn.GRUCell)):
+        for name, param in module.named_parameters():
+            if name.endswith('weight') and param.dim() >= 2:
+                nn.init.orthogonal_(param)
+
+
 class SoulModel(nn.Module):
     """Toan bo mo hinh, gon trong mot nn.Module de save/load de rang."""
 
@@ -483,6 +491,8 @@ class SoulModel(nn.Module):
         self.policy_head = PolicyHead(m.hidden_dim, m.latent_dim, m.action_dim,
                                       self.goal_dim, m.discrete_dim)
         self.value_head = ValueHead(m.hidden_dim, m.latent_dim, self.goal_dim)
+        if getattr(m, 'orthogonal_init', False):
+            self.apply(orthogonal_init_weights)
 
     def num_parameters(self) -> int:
         return sum(p.numel() for p in self.parameters())

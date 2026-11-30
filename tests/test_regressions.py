@@ -1238,3 +1238,38 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class OrthogonalInitTests(unittest.TestCase):
+    def test_default_is_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config().model.orthogonal_init)
+
+    def test_old_config_defaults_to_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config.from_dict({}).model.orthogonal_init)
+
+    def test_orthogonal_gru_recurrent_weight(self):
+        import torch
+
+        from soul.config import Config
+        from soul.model import SoulModel
+
+        cfg = Config(device='cpu')
+        cfg.model.orthogonal_init = True
+        model = SoulModel(cfg, in_dim=8)
+        w = model.dynamics.gru.weight_hh
+        self.assertTrue(torch.allclose(w.T @ w, torch.eye(w.shape[0]), atol=1e-5))
+
+    def test_default_init_is_not_orthogonal(self):
+        import torch
+
+        from soul.config import Config
+        from soul.model import SoulModel
+
+        cfg = Config(device='cpu')
+        model = SoulModel(cfg, in_dim=8)
+        w = model.dynamics.gru.weight_hh
+        self.assertFalse(torch.allclose(w.T @ w, torch.eye(w.shape[0]), atol=1e-5))
