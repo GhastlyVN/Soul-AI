@@ -1280,6 +1280,8 @@ class ValueTargetEmaTests(unittest.TestCase):
             soul.learn()
             if soul.trainer.updates > 0:
                 break
+            if done:
+                obs = env.reset()
         self.assertIsNotNone(soul.trainer._value_target)
         for p in soul.trainer._value_target.parameters():
             self.assertTrue(np.isfinite(p.detach().cpu().numpy()).all())
