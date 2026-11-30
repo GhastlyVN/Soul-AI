@@ -177,12 +177,15 @@ class Trainer:
                 width = seq - k
                 if width <= 0:
                     break
-                h_k = h_seq[:, :width]
-                z_k = z_seq[:, :width].detach()
+                batch = post_mu.shape[0]
+                h_k = h_seq[:, :width].reshape(batch * width, m.hidden)
+                z_k = z_seq[:, :width].detach().reshape(batch * width, m.latent)
                 for j in range(1, k + 1):
-                    h_k, mu_k, _ = m.dynamics.step(
-                        h_k, z_k, actions[:, j:j + width])
+                    a_j = actions[:, j:j + width].reshape(
+                        batch * width, m.action_dim)
+                    h_k, mu_k, _ = m.dynamics.step(h_k, z_k, a_j)
                     z_k = mu_k
+                mu_k = mu_k.view(batch, width, m.latent)
                 target = post_mu[:, k:seq].detach()
                 os_valid = valid[:, :width] * valid[:, k:seq]
                 err = (mu_k - target).square().mean(-1)
