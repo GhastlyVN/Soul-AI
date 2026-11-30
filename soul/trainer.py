@@ -102,6 +102,21 @@ class Trainer:
         goals = self._to_tensor(batch['goals'])
         valid = self._to_tensor(batch['valid'])
 
+        if tc.mixup_alpha > 0.0:
+            rng = np.random.default_rng(
+                [int(tc.seed), int(self.updates), 0x4d495855])
+            lam = float(rng.beta(tc.mixup_alpha, tc.mixup_alpha))
+            idx = torch.as_tensor(rng.permutation(values.shape[0]),
+                                  device=values.device)
+            values = lam * values + (1.0 - lam) * values[idx]
+            masks = lam * masks + (1.0 - lam) * masks[idx]
+            texts = lam * texts + (1.0 - lam) * texts[idx]
+            actions = lam * actions + (1.0 - lam) * actions[idx]
+            rewards = lam * rewards + (1.0 - lam) * rewards[idx]
+            continues = lam * continues + (1.0 - lam) * continues[idx]
+            goals = lam * goals + (1.0 - lam) * goals[idx]
+            valid = lam * valid + (1.0 - lam) * valid[idx]
+
         # Ghep 3 phan cua vector hoa thanh mot dau vao cua encoder/decoder.
         obs_in = torch.cat([values, masks, texts], dim=-1)
         mask_weight = masks.mean(dim=(0, 1)).clamp(min=1.0 / max(1, masks.shape[-1]))

@@ -89,6 +89,10 @@ class TrainConfig:
     lr: float = 3e-4
     weight_decay: float = 0.0
     grad_clip: float = 100.0
+    # MixUp (Zhang et al., 2018) on replay sequences: mix inputs and
+    # targets with a Beta(alpha, alpha) coefficient. 0 disables all mixing
+    # and adds no RNG calls, so old configs train bit-identically.
+    mixup_alpha: float = 0.0
 
     # Toc do hoc rieng cho CAC DAU DU DOAN (reward, value, continue, policy,
     # decoder). Tang bieu dien (encoder + dynamics) van dung `lr` ben tren.
