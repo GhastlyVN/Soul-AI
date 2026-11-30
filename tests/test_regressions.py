@@ -1238,3 +1238,57 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class MilestoneShapingTests(unittest.TestCase):
+    def test_default_is_off_and_adds_no_decoder_call(self):
+        import numpy as np
+
+        from soul.config import Config
+        from soul.soul import Soul
+
+        self.assertEqual(Config().model.plan_progress_shaping, 0.0)
+        self.assertEqual(Config.from_dict({}).model.plan_progress_shaping, 0.0)
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        soul = Soul(cfg)
+        calls = [0]
+        original = soul.model.decoder
+        def counting(*args, **kwargs):
+            calls[0] += 1
+            return original(*args, **kwargs)
+        soul.model.decoder = counting
+        soul.act({'inv': {'wood': 1}, 'self': {}, 'patch': np.zeros((7, 7))})
+        self.assertEqual(calls[0], 0)
+
+    def test_enabled_shaping_calls_decoder_and_stays_finite(self):
+        import numpy as np
+
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        cfg.model.plan_progress_shaping = 1.0
+        soul = Soul(cfg)
+        calls = [0]
+        original = soul.model.decoder
+        def counting(*args, **kwargs):
+            calls[0] += 1
+            return original(*args, **kwargs)
+        soul.model.decoder = counting
+        obs = {'inv': {'wood': 1, 'stone': 1}, 'self': {}, 'patch': np.zeros((7, 7))}
+        action = soul.act(obs)
+        self.assertEqual(action.shape, (9,))
+        self.assertTrue(np.isfinite(action).all())
+        self.assertGreater(calls[0], 0)

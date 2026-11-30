@@ -331,6 +331,26 @@ class Soul:
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
             scores = (self.model.reward_head(h_next, pred_state)
                       - 0.05 * cand.square().mean(-1))
+            shaping = float(self.cfg.model.plan_progress_shaping)
+            if shaping > 0.0:
+                # Milestone progress is observable in inv.* and seed-independent.
+                # Decode each candidate once to read the predicted inventory.
+                keys = ('inv.wood', 'inv.wood_pickaxe', 'inv.stone',
+                        'inv.stone_pickaxe', 'inv.iron')
+                slots = [self.enc._schema[k] for k in keys if k in self.enc._schema]
+                if slots:
+                    decoded = self.model.decoder(h_next, pred_state)['obs']
+                    nxt = decoded[:, slots].clamp(-0.999, 0.999)
+                    now = torch.as_tensor(obs_vec, device=self.device)[slots]
+                    now = now.clamp(-0.999, 0.999)
+                    # ObsEncoder squashes v as v/(1+|v|); invert before sigmoid.
+                    nxt = nxt / (1.0 - nxt.abs())
+                    now = now / (1.0 - now.abs())
+                    phi_next = torch.sigmoid((nxt - 1.0) / 0.5).mean(-1)
+                    phi_now = torch.sigmoid((now - 1.0) / 0.5).mean()
+                    scale = shaping * float(self.trainer._reward_stats['std'])
+                    scores = scores + scale * (
+                        float(self.cfg.train.gamma) * phi_next - phi_now)
             penalty = float(self.cfg.model.action_repeat_penalty)
             if exhaustive and penalty > 0.0 and self._cur_ep.actions:
                 recent = self._cur_ep.actions[-20:]

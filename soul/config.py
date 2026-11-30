@@ -65,6 +65,10 @@ class ModelConfig:
     # Break planner ties toward actions rarely used in the current episode.
     # Only applied when every discrete action is scored (exhaustive planning).
     action_repeat_penalty: float = 0.3
+    # Potential-based shaping on observable inventory milestones.
+    # 0 keeps the raw reward-head score. >0 adds gamma*Phi(next)-Phi(now)
+    # in reward-head units; no new parameters or checkpoint keys.
+    plan_progress_shaping: float = 0.0
 
     def __post_init__(self):
         if self.action_dim < 1:
