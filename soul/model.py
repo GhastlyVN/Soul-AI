@@ -301,12 +301,22 @@ class Decoder(nn.Module):
 
 
 class RewardHead(nn.Module):
-    def __init__(self, hidden, latent):
+    def __init__(self, hidden, latent, action_dim: int = 0):
         super().__init__()
+        self.uses_action = action_dim > 0
+        if self.uses_action:
+            self.action_in = nn.Linear(action_dim, hidden)
+            nn.init.zeros_(self.action_in.weight)
+            nn.init.zeros_(self.action_in.bias)
         self.net = mlp([hidden + latent, hidden, 1])
 
-    def forward(self, h, z):
-        return self.net(torch.cat([h, z], dim=-1)).squeeze(-1)
+    def forward(self, h, z, action=None):
+        x = torch.cat([h, z], dim=-1)
+        if self.uses_action:
+            if action is None:
+                raise ValueError('action-conditioned RewardHead requires action')
+            x = x + self.action_in(action)
+        return self.net(x).squeeze(-1)
 
 
 class ContinueHead(nn.Module):
@@ -476,7 +486,9 @@ class SoulModel(nn.Module):
         self.decoder = Decoder(m.hidden_dim, m.latent_dim,
                                cfg.obs.max_features, cfg.obs.max_features,
                                cfg.obs.text_buckets)
-        self.reward_head = RewardHead(m.hidden_dim, m.latent_dim)
+        self.reward_head = RewardHead(
+            m.hidden_dim, m.latent_dim,
+            m.action_dim if m.action_conditioned_reward else 0)
         self.continue_head = ContinueHead(m.hidden_dim, m.latent_dim)
         self.action_effect_head = ActionEffectHead(m.hidden_dim, m.latent_dim,
                                                  m.action_dim)

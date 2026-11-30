@@ -1238,3 +1238,66 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class ActionConditionedRewardTests(unittest.TestCase):
+    def test_default_is_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config().model.action_conditioned_reward)
+
+    def test_old_config_defaults_to_off(self):
+        from soul.config import Config
+
+        self.assertFalse(Config.from_dict({}).model.action_conditioned_reward)
+
+    def test_enabled_head_is_zero_init_but_action_grads_flow(self):
+        import torch
+
+        from soul.model import RewardHead
+
+        head = RewardHead(8, 4, 9)
+        self.assertTrue(head.uses_action)
+        self.assertEqual(int(torch.count_nonzero(head.action_in.weight)), 0)
+        h = torch.zeros(2, 8)
+        z = torch.zeros(2, 4)
+        action = torch.eye(9)[:2]
+        out = head(h, z, action)
+        self.assertEqual(tuple(out.shape), (2,))
+        out.sum().backward()
+        self.assertIsNotNone(head.action_in.weight.grad)
+
+    def test_enabled_agent_trains_and_acts(self):
+        import numpy as np
+
+        from minicraft.env import MiniCraftEnv
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        cfg.model.action_conditioned_reward = True
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 6
+        cfg.train.updates_per_batch = 1
+        soul = Soul(cfg)
+        self.assertTrue(soul.model.reward_head.uses_action)
+        env = MiniCraftEnv(seed=7, max_ticks=20)
+        obs = env.observe()
+        for _ in range(80):
+            action = int(np.argmax(soul.act(obs)))
+            obs, reward, done, _info = env.step(action)
+            soul.observe(obs, np.eye(9, dtype=np.float32)[action], reward, done)
+            soul.learn()
+            if soul.trainer.updates > 0:
+                break
+            if done:
+                obs = env.reset()
+        self.assertGreater(soul.trainer.updates, 0)
+        for p in soul.model.parameters():
+            self.assertTrue(np.isfinite(p.detach().cpu().numpy()).all())

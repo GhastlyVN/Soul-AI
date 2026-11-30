@@ -65,6 +65,9 @@ class ModelConfig:
     # Break planner ties toward actions rarely used in the current episode.
     # Only applied when every discrete action is scored (exhaustive planning).
     action_repeat_penalty: float = 0.3
+    # Feed the discrete action directly to the reward head. Zero-init keeps
+    # the enabled model numerically identical at construction.
+    action_conditioned_reward: bool = False
 
     def __post_init__(self):
         if self.action_dim < 1:
