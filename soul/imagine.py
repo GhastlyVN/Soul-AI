@@ -120,9 +120,10 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
         # `vs` cung phai NAM NGOAI no_grad neu khong — targets da detach
         # roi, nen neu vs cung detach thi `mse(vs, targets)` co hai ve
         # deu khong gradient va critic khong bao gio duoc hoc gi.
-        reward_action = (
-            act if getattr(reward_head, 'uses_action', False) else None)
-        rts.append(reward_head(h, z, reward_action).squeeze(-1))
+        if getattr(reward_head, 'uses_action', False):
+            rts.append(reward_head(h, z, act).squeeze(-1))
+        else:
+            rts.append(reward_head(h, z).squeeze(-1))
         # CRITIC CHI HOC TRONG SO CUA NO, KHONG TAO HINH MO HINH THE GIOI.
         #
         # `vs` lay `hs[t]`, `zs[t]` — ma do thi do chua di qua encoder va

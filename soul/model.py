@@ -305,7 +305,7 @@ class RewardHead(nn.Module):
         super().__init__()
         self.uses_action = action_dim > 0
         if self.uses_action:
-            self.action_in = nn.Linear(action_dim, hidden)
+            self.action_in = nn.Linear(action_dim, hidden + latent)
             nn.init.zeros_(self.action_in.weight)
             nn.init.zeros_(self.action_in.bias)
         self.net = mlp([hidden + latent, hidden, 1])

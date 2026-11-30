@@ -59,9 +59,10 @@ def main(seed=0, updates=3000, warmup_episodes=30,
     oi = torch.cat([v_, m_, tx], -1)[:, :seq]
     with torch.no_grad():
         out = s.model.dynamics.observe_sequence(oi, ac, s.model.encoder, va)
-        pr = s.model.reward_head(
-            out['h_seq'], out['z_seq'],
-            ac if getattr(s.model.reward_head, 'uses_action', False) else None)
+        if getattr(s.model.reward_head, 'uses_action', False):
+            pr = s.model.reward_head(out['h_seq'], out['z_seq'], ac)
+        else:
+            pr = s.model.reward_head(out['h_seq'], out['z_seq'])
     n = min(pr.numel(), rw.numel())
     # reward head học trên phần thưởng đã chuẩn hóa — đải ngược về thang
     # thật trước khi so.
@@ -164,8 +165,10 @@ def main(seed=0, updates=3000, warmup_episodes=30,
         from .model import _logvar_to_std
         z = mu + torch.randn_like(mu) * _logvar_to_std(lv)
         with torch.no_grad():
-            rts.append(s.model.reward_head(
-                h, z, act if getattr(s.model.reward_head, 'uses_action', False) else None).squeeze(-1))
+            if getattr(s.model.reward_head, 'uses_action', False):
+                rts.append(s.model.reward_head(h, z, act).squeeze(-1))
+            else:
+                rts.append(s.model.reward_head(h, z).squeeze(-1))
             vs.append(s.model.value_head(h_pre, z_pre, gl[:, -1]).squeeze(-1))
     acts_s = torch.stack(acts_s, 1)
     rts = torch.stack(rts, 1)
