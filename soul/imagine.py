@@ -46,7 +46,8 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
                          goal: torch.Tensor, reward_head, continue_head,
                          value_head, policy_head,
                          gamma: float, lam: float = 0.95,
-                         horizon: int = 12) -> Dict[str, torch.Tensor]:
+                         horizon: int = 12,
+                         target_value_head=None) -> Dict[str, torch.Tensor]:
     """Mo chuoi tuong tuong va tra ve loss actor + critic.
 
     h0, z0 : (B, hidden) / (B, latent) — trang thai cuoi cua chuoi that.
@@ -73,6 +74,7 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
     # `targets[t]` (bat dau bang `rts[t]`) uoc luong chinh la V(s_t).
     # Vay `vs` phai do tren `s_t` — trang thai TRUOC khi hanh dong.
     hs, zs, rts, vs, acts, cont = [], [], [], [], [], []
+    vs_t = []
     for t in range(horizon):
         # s_t — dung chinh trang thai nay cho policy va cho critic.
         hs.append(h)
@@ -129,6 +131,9 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
         # thay vi theo tai tao. Latent xau di, reward head sup theo.
         vs.append(value_head(hs[t].detach(), zs[t].detach(),
                              goal).squeeze(-1))
+        if target_value_head is not None:
+            with torch.no_grad():
+                vs_t.append(target_value_head(hs[t], zs[t], goal).squeeze(-1))
         # Chuoi con hay da ket thuc — dung de cat chieu chiết khấu.
         # Phai do tren TRANG THAI SAU hanh dong, vi trainer hoc continue
         # tren `h_seq[t]` (trang thai do `actions[t]` sinh ra). Dung `hs[t]`
@@ -140,6 +145,8 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
     zs = torch.stack(zs, 1)
     rts = torch.cat([r.view(-1,1) for r in rts], dim=1) if len(rts) > 0 else torch.zeros(B, 1, device=h0.device)
     vs = torch.cat([v.view(-1,1) for v in vs], dim=1) if len(vs) > 0 else torch.zeros(B, 1, device=h0.device)
+    if target_value_head is not None:
+        vs_t = torch.cat([v.view(-1,1) for v in vs_t], dim=1)
     acts_t = torch.stack(acts, 1)      # (B, T, A)
     cont = torch.cat([c.view(-1,1) for c in cont], dim=1) if len(cont) > 0 else torch.zeros(B, 1, device=h0.device)
 
@@ -165,15 +172,19 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
     # BOOTSTRAP O CUOI CHUOI bang V(s_H), KHONG phai 0. Buoc cuoi t
     # khong het hanh trinh — sau no con chuoi. Bootstrap bang 0 khi
     # nghia la "het tien", va muc tieu bi keo xuong.
-    v_h = value_head(h, z, goal).squeeze(-1).detach()
-
+    with torch.no_grad():
+        v_head = target_value_head if target_value_head is not None else value_head
+        v_h = v_head(h, z, goal).squeeze(-1).detach()
     def lam_return(with_grad: bool):
         """Cung mot cong thuc, dung cho ca critic (detach) lan actor."""
         v_next = torch.zeros(B, device=h0.device, dtype=h0.dtype)
         seq = [None] * horizon
         for t in reversed(range(horizon)):
-            boot = vs[:, t + 1].detach() if t + 1 < horizon else v_h
-            v_t = rts[:, t] + gamma * cont[:, t] * (
+            if t + 1 < horizon:
+                boot = (vs_t[:, t + 1] if target_value_head is not None
+                        else vs[:, t + 1]).detach()
+            else:
+                boot = v_h            v_t = rts[:, t] + gamma * cont[:, t] * (
                 (1.0 - lam) * boot + lam * v_next)
             seq[t] = v_t if with_grad else v_t.detach()
             v_next = v_t

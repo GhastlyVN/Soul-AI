@@ -228,6 +228,9 @@ class TrainConfig:
     # So buoc de `mix` leo tu 0 len `posterior_mix`.
     slow_posterior_updates: int = 1000
     gamma: float = 0.99
+    # EMA decay for a slow critic used only in imagined bootstrap targets.
+    # 0 keeps the live critic on both sides of the TD loss.
+    value_ema: float = 0.0
     # Chuẩn hoá lợi thế: chuẩn hoá theo lô làm loss policy ổn định hơn
     # nhiều so với giữ thang tuyệt đối.
     normalize_advantage: bool = True

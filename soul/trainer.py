@@ -20,6 +20,8 @@ vi thieu mot trong cac thanh phan nay.
 
 from typing import Dict, Optional
 
+import copy
+
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -83,6 +85,8 @@ class Trainer:
         # Thong ke chuan hoa phan thuong, dung cho reward head va cho
         # phan thuong trong tuong tuong (ca hai cung mot don vi).
         self._reward_stats = {'mean': 0.0, 'std': 1.0}
+        self.value_ema = float(getattr(tc, 'value_ema', 0.0))
+        self._value_target = None
 
     # ---------------------------------------------------------------
     def _to_tensor(self, arr):
@@ -298,10 +302,13 @@ class Trainer:
         # nhieu phan thuong lon hon (chuoi that dang o giua con lac), nen
         # mo hinh bi day sai nhieu hon khi do lai phan thuong. Giu buoc
         # cuoi cho mo hinh do tren vung no da hoc.
+        if self.value_ema > 0.0 and self._value_target is None:
+            self._value_target = copy.deepcopy(m.value_head).to(self.device).eval()
         img = imagine_actor_critic(
             m, h_seq[:, -1], z_seq[:, -1], goal_t[:, -1],
             m.reward_head, m.continue_head, m.value_head, m.policy_head,
-            tc.gamma, getattr(tc, 'lam', 0.95), tc.imagine_horizon)
+            tc.gamma, getattr(tc, 'lam', 0.95), tc.imagine_horizon,
+            target_value_head=self._value_target)
 
         policy_loss = img['actor']
         value_loss = img['critic']
@@ -352,6 +359,12 @@ class Trainer:
         grad_norm = torch.nn.utils.clip_grad_norm_(
             self.model.parameters(), self.tc.grad_clip)
         self.optimizer.step()
+        if self._value_target is not None:
+            with torch.no_grad():
+                for tgt, src in zip(self._value_target.parameters(),
+                                    m.value_head.parameters()):
+                    tgt.mul_(self.value_ema).add_(src.detach(),
+                            alpha=1.0 - self.value_ema)
         self.updates += 1
 
         return {

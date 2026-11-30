@@ -1238,3 +1238,48 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class ValueTargetEmaTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.value_ema, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.value_ema, 0.0)
+
+    def test_ema_creates_finite_slow_critic(self):
+        import numpy as np
+
+        from minicraft.env import MiniCraftEnv
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 6
+        cfg.train.updates_per_batch = 1
+        cfg.train.value_ema = 0.9
+        soul = Soul(cfg)
+        self.assertIsNone(soul.trainer._value_target)
+        env = MiniCraftEnv(seed=7, max_ticks=20)
+        obs = env.observe()
+        for _ in range(80):
+            action = int(np.argmax(soul.act(obs)))
+            obs, reward, done, _info = env.step(action)
+            soul.observe(obs, np.eye(9, dtype=np.float32)[action], reward, done)
+            soul.learn()
+            if soul.trainer.updates > 0:
+                break
+        self.assertIsNotNone(soul.trainer._value_target)
+        for p in soul.trainer._value_target.parameters():
+            self.assertTrue(np.isfinite(p.detach().cpu().numpy()).all())
