@@ -1272,13 +1272,17 @@ class LatentOvershootingTests(unittest.TestCase):
         soul = Soul(cfg)
         env = MiniCraftEnv(seed=7, max_ticks=20)
         obs = env.observe()
-        for _ in range(12):
+        for _ in range(80):
             action = int(np.argmax(soul.act(obs)))
             obs, reward, done, _info = env.step(action)
             soul.observe(obs, np.eye(9, dtype=np.float32)[action], reward, done)
             stats = soul.learn()
-            last = stats[-1] if isinstance(stats, list) and stats else stats
-            if not isinstance(last, dict):
-                last = soul.get_stats()
-            self.assertTrue(np.isfinite(soul.trainer.updates))
-        self.assertGreater(soul.trainer.updates, 0)
+            rows = stats if isinstance(stats, list) else [stats]
+            for row in rows:
+                if isinstance(row, dict) and 'overshoot' in row:
+                    self.assertTrue(np.isfinite(row['overshoot']))
+                    self.assertGreater(soul.trainer.updates, 0)
+                    return
+            if done:
+                obs = env.reset()
+        self.fail('no overshoot stat observed')
