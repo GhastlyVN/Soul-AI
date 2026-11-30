@@ -1261,7 +1261,7 @@ class OrthogonalInitTests(unittest.TestCase):
         cfg.model.orthogonal_init = True
         model = SoulModel(cfg, in_dim=8)
         w = model.dynamics.gru.weight_hh
-        self.assertTrue(torch.allclose(w.T @ w, torch.eye(w.shape[0]), atol=1e-5))
+        self.assertTrue(torch.allclose(w.T @ w, torch.eye(w.shape[1]), atol=1e-5))
 
     def test_default_init_is_not_orthogonal(self):
         import torch
@@ -1272,4 +1272,4 @@ class OrthogonalInitTests(unittest.TestCase):
         cfg = Config(device='cpu')
         model = SoulModel(cfg, in_dim=8)
         w = model.dynamics.gru.weight_hh
-        self.assertFalse(torch.allclose(w.T @ w, torch.eye(w.shape[0]), atol=1e-5))
+        self.assertFalse(torch.allclose(w.T @ w, torch.eye(w.shape[1]), atol=1e-5))
