@@ -182,7 +182,7 @@ class Trainer:
                 z_k = z_seq[:, :width].detach().reshape(batch * width, m.latent)
                 for j in range(1, k + 1):
                     a_j = actions[:, j:j + width].reshape(
-                        batch * width, m.action_dim)
+                        batch * width, self.cfg.model.action_dim)
                     h_k, mu_k, _ = m.dynamics.step(h_k, z_k, a_j)
                     z_k = mu_k
                 mu_k = mu_k.view(batch, width, m.latent)
