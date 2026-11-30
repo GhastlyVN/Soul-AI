@@ -228,6 +228,9 @@ class TrainConfig:
     # So buoc de `mix` leo tu 0 len `posterior_mix`.
     slow_posterior_updates: int = 1000
     gamma: float = 0.99
+    # Auxiliary weight for predicting latent states 1-3 steps ahead from
+    # the prior (latent overshooting). 0 disables the extra loss.
+    overshooting_weight: float = 0.0
     # Chuẩn hoá lợi thế: chuẩn hoá theo lô làm loss policy ổn định hơn
     # nhiều so với giữ thang tuyệt đối.
     normalize_advantage: bool = True

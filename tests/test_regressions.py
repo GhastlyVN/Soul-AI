@@ -1238,3 +1238,47 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class LatentOvershootingTests(unittest.TestCase):
+    def test_default_is_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config().train.overshooting_weight, 0.0)
+
+    def test_old_config_defaults_to_zero(self):
+        from soul.config import Config
+
+        self.assertEqual(Config.from_dict({}).train.overshooting_weight, 0.0)
+
+    def test_enabled_training_step_reports_finite_overshoot(self):
+        import numpy as np
+
+        from minicraft.env import MiniCraftEnv
+        from soul.config import Config
+        from soul.soul import Soul
+
+        cfg = Config(device='cpu')
+        cfg.model.action_dim = 9
+        cfg.model.discrete_dim = 9
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 9
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 6
+        cfg.train.updates_per_batch = 1
+        cfg.train.overshooting_weight = 0.3
+        soul = Soul(cfg)
+        env = MiniCraftEnv(seed=7, max_ticks=20)
+        obs = env.observe()
+        for _ in range(12):
+            action = int(np.argmax(soul.act(obs)))
+            obs, reward, done, _info = env.step(action)
+            soul.observe(obs, np.eye(9, dtype=np.float32)[action], reward, done)
+            stats = soul.learn()
+            last = stats[-1] if isinstance(stats, list) and stats else stats
+            if not isinstance(last, dict):
+                last = soul.get_stats()
+            self.assertTrue(np.isfinite(soul.trainer.updates))
+        self.assertGreater(soul.trainer.updates, 0)

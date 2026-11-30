@@ -165,6 +165,32 @@ class Trainer:
         ae_loss = (F.mse_loss(ae_pred, ae_target, reduction='none') * ae_valid).sum()
         ae_loss = ae_loss / ae_valid.sum().clamp_min(1.0)
 
+        # --- 1c. LATENT OVERSHOOTING ---
+        # The one-step KL only asks the prior to match the next posterior.
+        # Here the prior must also predict 2 and 3 steps ahead from real
+        # actions, so multi-step errors get gradient instead of accumulating
+        # silently. Start from detached posteriors so encoder is not dragged.
+        overshoot = torch.zeros((), device=post_mu.device, dtype=post_mu.dtype)
+        if float(tc.overshooting_weight) > 0.0:
+            os_terms = []
+            for k in range(1, 4):
+                width = seq - k
+                if width <= 0:
+                    break
+                h_k = h_seq[:, :width]
+                z_k = z_seq[:, :width].detach()
+                for j in range(1, k + 1):
+                    h_k, mu_k, _ = m.dynamics.step(
+                        h_k, z_k, actions[:, j:j + width])
+                    z_k = mu_k
+                target = post_mu[:, k:seq].detach()
+                os_valid = valid[:, :width] * valid[:, k:seq]
+                err = (mu_k - target).square().mean(-1)
+                os_terms.append((err * os_valid).sum()
+                                / os_valid.sum().clamp_min(1.0))
+            if os_terms:
+                overshoot = sum(os_terms) / len(os_terms)
+
         # --- 2. KL: prior gan posterior ---
         # Free nats: cat moi phan KL duoi 1.0 nat duoc bo qua. Cach nay
         # cho prior "mien phi" di mot quang nho, nen no co the bo qua
@@ -336,6 +362,7 @@ class Trainer:
 
         total = (tc.w_recon * recon + tc.w_kl * kl + tc.w_reward * rew_pred_loss
                  + tc.w_continue * cont_loss + tc.w_action_effect * ae_loss
+                 + tc.overshooting_weight * overshoot
                  + tc.w_value * value_loss + ent_w * ent_loss)
 
         self.optimizer.zero_grad(set_to_none=True)
@@ -365,6 +392,7 @@ class Trainer:
             'reward': float(rew_pred_loss.item()),
             'continue': float(cont_loss.item()),
             'action_effect': float(ae_loss.item()),
+            'overshoot': float(overshoot.item()),
             'policy': float(policy_loss.item()),
             'value': float(value_loss.item()),
             'grad_norm': float(grad_norm.item()),
