@@ -347,6 +347,11 @@ class Trainer:
                 continue
             g = g * tc.w_policy
             p.grad = g if p.grad is None else p.grad + g
+        if getattr(tc, 'gradient_centralization', False):
+            for p in self.model.parameters():
+                if p.grad is not None and p.grad.dim() > 1:
+                    p.grad = p.grad - p.grad.mean(
+                        dim=tuple(range(1, p.grad.dim())), keepdim=True)
         # Cat gradient: mot mau rac thuong duoc du day len se lam trong so
         # bay nhay, mat het nhung gi da hoc.
         grad_norm = torch.nn.utils.clip_grad_norm_(
