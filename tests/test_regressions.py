@@ -1283,5 +1283,9 @@ class ValueTargetEmaTests(unittest.TestCase):
             if done:
                 obs = env.reset()
         self.assertIsNotNone(soul.trainer._value_target)
+        opt_ids = {id(p) for group in soul.trainer.optimizer.param_groups
+                   for p in group['params']}
         for p in soul.trainer._value_target.parameters():
             self.assertTrue(np.isfinite(p.detach().cpu().numpy()).all())
+            self.assertNotIn(id(p), opt_ids)
+            self.assertIsNone(p.grad)
