@@ -157,6 +157,9 @@ class Soul:
         # Replay và bộ nhớ nội bộ.
         self.replay = ReplayBuffer(self.cfg.train.replay_capacity, self.cfg.train.seq_len)
         self._cur_ep = Episode()
+        # Lịch sử hành động runtime: eval dùng observe(record=False) nên
+        # `_cur_ep` rỗng; planner vẫn cần lịch sử để phạt hành động lặp.
+        self._recent_actions: list[np.ndarray] = []
         self.memory_manager = MemoryManager()
         self.brain = SoulBrain(self)
 
@@ -332,8 +335,8 @@ class Soul:
             scores = (self.model.reward_head(h_next, pred_state)
                       - 0.05 * cand.square().mean(-1))
             penalty = float(self.cfg.model.action_repeat_penalty)
-            if exhaustive and penalty > 0.0 and self._cur_ep.actions:
-                recent = self._cur_ep.actions[-20:]
+            recent = self._cur_ep.actions[-20:] or self._recent_actions[-20:]
+            if exhaustive and penalty > 0.0 and recent:
                 picked = np.argmax(np.stack(recent), axis=-1)
                 counts = np.bincount(picked, minlength=self.cfg.model.action_dim)
                 scores = scores - penalty * torch.as_tensor(
@@ -482,6 +485,9 @@ class Soul:
         )
         if applied_action is not None and self._prev_action is not None:
             self._prev_action = recorded_action.copy()
+        self._recent_actions.append(recorded_action.copy())
+        if len(self._recent_actions) > 20:
+            del self._recent_actions[:-20]
 
         # Vector hóa quan sát mới.
         enc = self._encode_observation(observation)
@@ -521,6 +527,7 @@ class Soul:
             if record:
                 self.replay.add_episode(self._cur_ep)
             self._cur_ep = Episode()
+            self._recent_actions.clear()
             self._h = None
             self._z = None
             self._prev_action = None
@@ -626,6 +633,7 @@ class Soul:
         self._z = None
         self._prev_action = None
         self._cur_ep = Episode()
+        self._recent_actions.clear()
         self.ep_reward = 0.0
         self.ep_len = 0
 
@@ -706,6 +714,9 @@ class Soul:
         # resume xong replay.size = 0 va capacity khong cat ep cu.
         self.replay._total = sum(len(e) for e in self.replay.episodes)
         self._cur_ep = r.get('current') or Episode()
+        # Lịch sử runtime không lưu trong checkpoint; planner quay về
+        # `_cur_ep` đã nạp, đúng hành vi trước đây.
+        self._recent_actions = []
         s = ckpt['stats']
         self.steps = s['steps']
         self.updates = s['updates']
