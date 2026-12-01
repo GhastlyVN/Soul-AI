@@ -104,6 +104,7 @@ def _evaluate_soul(soul, seed, episodes, steps, env_fn=PendulumEnv):
         None if soul._z is None else soul._z.clone(),
         None if soul._prev_action is None else soul._prev_action.copy(),
         None if soul._goal is None else soul._goal.copy(),
+        list(soul._recent_actions),
         soul._cur_ep,
         soul.ep_reward,
         soul.ep_len,
@@ -137,7 +138,7 @@ def _evaluate_soul(soul, seed, episodes, steps, env_fn=PendulumEnv):
                 mode_returns[mode] = _summarize(episode_returns)
     finally:
         (soul._h, soul._z, soul._prev_action,
-         soul._goal, soul._cur_ep,
+         soul._goal, soul._recent_actions, soul._cur_ep,
          soul.ep_reward, soul.ep_len, soul.steps) = runtime_state
     return mode_returns
 
