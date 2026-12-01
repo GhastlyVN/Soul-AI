@@ -698,6 +698,32 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         self.assertEqual(pick(0), 1)
         self.assertEqual(pick(1), 0)
 
+    def test_eval_repeat_ban_only_applies_without_recording(self):
+        import torch
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.plan_samples = 3
+        cfg.model.action_repeat_penalty = 0.0
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        soul = Soul(cfg)
+        soul.recall_skill_action = lambda observation: None
+        soul.model.reward_head.forward = lambda h, z: torch.zeros(h.shape[0])
+        soul.model.action_effect_head.forward = lambda h, z, a: torch.zeros_like(z)
+        obs = {'time': 0.0, 'x': 0.0, 'y': 0.0}
+        action = np.eye(3, dtype=np.float32)[0]
+
+        soul.observe(obs, action, 0.0, False, record=False)
+        self.assertEqual(int(np.argmax(soul.plan_action(obs, n_samples=3))), 1)
+
+        soul.reset_state()
+        soul.observe(obs, action, 0.0, False, record=True)
+        self.assertEqual(int(np.argmax(soul.plan_action(obs, n_samples=3))), 0)
+
     def test_reset_state_clears_runtime_action_history(self):
         import torch
 
