@@ -190,7 +190,12 @@ def _validate_manifest_references(json_documents, packaged_hashes):
                 walk(value, name)
 
     for name, document in sorted(json_documents.items()):
-        walk(document, name)
+        try:
+            walk(document, name)
+        except RecursionError as error:
+            raise ValueError(
+                f"invalid JSON file {name}: maximum nesting depth exceeded"
+            ) from error
     return checked
 
 def _validate_name(info: zipfile.ZipInfo) -> tuple[str, bool]:
