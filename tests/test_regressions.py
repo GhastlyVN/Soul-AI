@@ -1148,6 +1148,43 @@ class EvalStateTests(unittest.TestCase):
         self.assertIn('deterministic', result)
         self.assertEqual(soul.steps, 7)
 
+class EvalRepeatPenaltyHistoryTests(unittest.TestCase):
+    def _soul(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 3
+        cfg.model.action_repeat_penalty = 0.3
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 2
+        return Soul(cfg)
+
+    def test_unrecorded_steps_still_feed_the_repeat_penalty(self):
+        # `record=False` is documented as the evaluation path, so evaluation
+        # must keep the same recent-action history training has; otherwise
+        # the repeat penalty silently disappears and eval behaviour differs.
+        soul = self._soul()
+        action = np.array([1.0, 0.0, 0.0], np.float32)
+        for _ in range(3):
+            soul.observe({'x': 0.0}, action, 0.0, False, record=False)
+        self.assertEqual(len(soul._recent_actions), 3)
+        np.testing.assert_array_equal(soul._recent_actions[-1], action)
+
+    def test_history_is_capped_cleared_on_done_and_on_reset(self):
+        soul = self._soul()
+        action = np.array([0.0, 1.0, 0.0], np.float32)
+        for _ in range(25):
+            soul.observe({'x': 0.0}, action, 0.0, False, record=False)
+        self.assertEqual(len(soul._recent_actions), 20)
+        soul.observe({'x': 0.0}, action, 0.0, True, record=False)
+        self.assertEqual(soul._recent_actions, [])
+        soul.observe({'x': 0.0}, action, 0.0, False, record=False)
+        soul.reset_state()
+        self.assertEqual(soul._recent_actions, [])
+
 class DiscreteSkillBlendTests(unittest.TestCase):
     def test_conflicting_skill_does_not_override_discrete_policy_choice(self):
         import torch
