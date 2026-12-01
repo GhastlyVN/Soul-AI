@@ -1198,6 +1198,27 @@ class EvalStateTests(unittest.TestCase):
         self.assertIn('deterministic', result)
         self.assertEqual(soul.steps, 7)
 
+    def test_evaluation_restores_runtime_action_history(self):
+        from soul.eval import _evaluate_soul
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 4
+        cfg.model.plan_samples = 0
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 2
+        soul = Soul(cfg)
+        seeded = np.array([0.25], dtype=np.float32)
+        soul._recent_actions = [seeded]
+
+        _evaluate_soul(soul, seed=0, episodes=1, steps=3)
+
+        self.assertEqual(len(soul._recent_actions), 1)
+        np.testing.assert_array_equal(soul._recent_actions[0], seeded)
+
 class DiscreteSkillBlendTests(unittest.TestCase):
     def test_conflicting_skill_does_not_override_discrete_policy_choice(self):
         import torch
