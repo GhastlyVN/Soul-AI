@@ -341,6 +341,10 @@ class Soul:
                 counts = np.bincount(picked, minlength=self.cfg.model.action_dim)
                 scores = scores - penalty * torch.as_tensor(
                     counts / counts.sum(), device=scores.device, dtype=scores.dtype)
+            if exhaustive and not self._cur_ep.actions and self._recent_actions:
+                banned = int(np.argmax(self._recent_actions[-1]))
+                if scores.numel() > 1:
+                    scores[banned] = -torch.inf
             best_action = cand[int(scores.argmax().item())].cpu().numpy().astype(np.float32)
             # Planning is the default action path, so without this the
             # recalled skill only ever biases the rarely used direct path.
