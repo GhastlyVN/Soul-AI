@@ -125,6 +125,15 @@ def _nest(row: Dict[str, str], skip: Sequence[str]) -> Any:
     return out
 
 
+def _validate_csv_header(fields: Sequence[str]) -> None:
+    """Reject duplicate CSV columns before DictReader can silently overwrite values."""
+    seen = set()
+    for field in fields:
+        if field in seen:
+            raise ValueError(f'duplicate CSV column: {field!r}')
+        seen.add(field)
+
+
 def _validate_observation_field_paths(fields: Sequence[str]) -> None:
     """Reject dotted observation keys that would overwrite scalar/dict siblings."""
     seen = set()
@@ -190,6 +199,7 @@ def read_csv(path: str, action_dim: int, goal_dim: int) -> List[Dict[str, Any]]:
     header = reader.fieldnames
     if header is None:
         return []
+    _validate_csv_header(header)
     _validate_observation_field_paths([
         key for key in header
         if key not in _META

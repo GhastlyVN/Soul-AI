@@ -649,6 +649,23 @@ class SoulRegressionTests(unittest.TestCase):
             if os.path.exists(path):
                 os.remove(path)
 
+    def test_read_csv_rejects_duplicate_special_columns(self):
+        from soul.dataset import read_csv
+
+        for header in ("ep,ep,done,reward,a0", "ep,done,reward,a0,a0"):
+            with self.subTest(header=header):
+                fd, path = tempfile.mkstemp(suffix='.csv')
+                os.close(fd)
+                try:
+                    with open(path, 'w', newline='', encoding='utf-8') as handle:
+                        handle.write(header + chr(10))
+                        handle.write('0,0,0.0,0.1,0.9' + chr(10))
+                    with self.assertRaisesRegex(ValueError, 'duplicate CSV column'):
+                        read_csv(path, action_dim=1, goal_dim=0)
+                finally:
+                    if os.path.exists(path):
+                        os.remove(path)
+
     def test_read_npz_rejects_overlapping_observation_paths_before_numpy_load(self):
         import soul.dataset as dataset
 
