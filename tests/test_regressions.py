@@ -1173,6 +1173,16 @@ class EvalRepeatPenaltyHistoryTests(unittest.TestCase):
         self.assertEqual(len(soul._recent_actions), 3)
         np.testing.assert_array_equal(soul._recent_actions[-1], action)
 
+    def test_recorded_steps_match_the_episode_history(self):
+        # The training path (`record=True`) must behave exactly as before:
+        # same values, same order as the episode it already appended to.
+        soul = self._soul()
+        action = np.array([0.0, 0.0, 1.0], np.float32)
+        for _ in range(3):
+            soul.observe({'x': 0.0}, action, 0.0, False, record=True)
+        np.testing.assert_array_equal(np.stack(soul._recent_actions),
+                                      np.stack(soul._cur_ep.actions[-3:]))
+
     def test_history_is_capped_cleared_on_done_and_on_reset(self):
         soul = self._soul()
         action = np.array([0.0, 1.0, 0.0], np.float32)
