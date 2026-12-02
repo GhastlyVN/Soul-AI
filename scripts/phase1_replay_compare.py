@@ -45,7 +45,13 @@ def _load_replay(path: Path, task: str) -> tuple[list[int], int]:
             if len(rows) >= MAX_TRACE_ROWS:
                 raise ValueError('source skill trace has too many rows')
             if line.strip():
-                rows.append(json.loads(line))
+                try:
+                    row = json.loads(line)
+                except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+                    raise ValueError(f'invalid source skill trace row: {error}') from error
+                if not isinstance(row, dict):
+                    raise ValueError('source skill trace rows must be objects')
+                rows.append(row)
     if not rows:
         raise ValueError('source skill trace is empty')
     seeds = {row.get('seed') for row in rows}
