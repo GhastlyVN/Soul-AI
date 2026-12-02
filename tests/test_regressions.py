@@ -26,6 +26,20 @@ class SoulRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'text_buckets'):
             ObsConfig(text_buckets=0)
 
+    def test_model_dimensions_and_planner_controls_are_validated(self):
+        with self.assertRaisesRegex(ValueError, 'hidden_dim'):
+            ModelConfig(hidden_dim=0)
+        with self.assertRaisesRegex(ValueError, 'goal_dim'):
+            ModelConfig(goal_dim=-1)
+        with self.assertRaisesRegex(ValueError, 'plan_horizon'):
+            ModelConfig(plan_horizon=0)
+        with self.assertRaisesRegex(ValueError, 'plan_iters'):
+            ModelConfig(plan_iters=-1)
+        with self.assertRaisesRegex(ValueError, 'action_repeat_penalty'):
+            ModelConfig(action_repeat_penalty=-0.1)
+        with self.assertRaisesRegex(ValueError, 'action_repeat_penalty'):
+            ModelConfig(action_repeat_penalty=float('nan'))
+
     def test_action_columns_keep_their_own_dimension(self):
         from soul.dataset import _to_action
 
