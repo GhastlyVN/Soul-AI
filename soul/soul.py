@@ -14,6 +14,7 @@ replay, stats. Nạp lại là tiếp tục ngay từ bước cũ.
 import io
 import json
 import math
+import pickle
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -689,6 +690,66 @@ class Soul:
             state.update(extra)
         with open_output(p, append=False, binary=True) as stream:
             torch.save(state, stream)
+
+    def save_safe_weights(self, path: str):
+        """Export inference weights without replay, optimizer, or pickle objects."""
+        payload = {
+            'format': 'soul-ai-safe-weights-v1',
+            'config': self.cfg.to_dict(),
+            'model': self.model.state_dict(),
+            'enc_schema': self.enc.schema,
+            'enc_overflow': int(self.enc.overflow),
+            'obs_norm': self.obs_norm,
+        }
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open_output(p, append=False, binary=True) as stream:
+            torch.save(payload, stream)
+
+    @classmethod
+    def from_safe_weights(cls, path: str, *, device: Optional[str] = None) -> 'Soul':
+        """Load data-only inference weights; never unpickle arbitrary classes."""
+        raw = read_regular_bytes(path, max_bytes=MAX_CHECKPOINT_BYTES, label='weights')
+        try:
+            payload = torch.load(
+                io.BytesIO(raw), map_location='cpu', weights_only=True)
+        except (pickle.UnpicklingError, EOFError, RuntimeError) as error:
+            raise ValueError(f'invalid safe-weights file: {error}') from error
+        if not isinstance(payload, dict) or payload.get('format') != 'soul-ai-safe-weights-v1':
+            raise ValueError('unsupported safe-weights format')
+        config = payload.get('config')
+        schema = payload.get('enc_schema')
+        overflow = payload.get('enc_overflow')
+        obs_norm = payload.get('obs_norm')
+        weights = payload.get('model')
+        if not isinstance(config, dict):
+            raise ValueError('safe-weights config must be an object')
+        if (not isinstance(schema, dict)
+                or any(not isinstance(key, str) or type(slot) is not int
+                       or not 0 <= slot < config.get('obs', {}).get('max_features', 0)
+                       for key, slot in schema.items())):
+            raise ValueError('safe-weights encoder schema is invalid')
+        if type(overflow) is not int or overflow < 0:
+            raise ValueError('safe-weights overflow count is invalid')
+        if not isinstance(obs_norm, dict) or not isinstance(weights, dict):
+            raise ValueError('safe-weights normalization and model state must be objects')
+        cfg = Config.from_dict(config)
+        if device is not None:
+            if not isinstance(device, str):
+                raise ValueError('device must be a string')
+            cfg.device = device
+        soul = cls(cfg)
+        expected = soul.model.state_dict()
+        if (weights.keys() != expected.keys()
+                or any(not torch.is_tensor(value)
+                       or value.shape != expected[key].shape
+                       for key, value in weights.items())):
+            raise ValueError('safe-weights model state does not match config')
+        soul.model.load_state_dict(weights)
+        soul.enc.load_schema(schema)
+        soul.enc.overflow = overflow
+        soul.obs_norm = obs_norm
+        return soul
 
     def load(self, path: str, *, trusted: bool = False):
         """Load a pickle checkpoint only after the caller explicitly trusts it."""
