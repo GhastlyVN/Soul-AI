@@ -90,8 +90,12 @@ class ModelConfig:
             raise ValueError('plan_elite phải nhỏ hơn plan_samples.')
         if self.latent_dim < 2:
             raise ValueError('latent_dim phải >= 2, nếu không KL không nghĩa được.')
-        if self.goal_dim < 0:
-            raise ValueError('goal_dim must be non-negative.')
+        if (isinstance(self.goal_dim, bool)
+                or not isinstance(self.goal_dim, int)
+                or self.goal_dim < 0):
+            raise ValueError('goal_dim must be a non-negative integer')
+        if not isinstance(self.use_goal, bool):
+            raise ValueError('use_goal must be a boolean')
         for name, value in (('hidden_dim', self.hidden_dim),
                             ('plan_horizon', self.plan_horizon),
                             ('plan_samples', self.plan_samples)):
