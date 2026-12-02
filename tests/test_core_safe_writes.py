@@ -58,7 +58,7 @@ def test_memory_manager_load_rejects_non_object_root(tmp_path):
 
     path = tmp_path / 'manager.json'
     path.write_text('[]', encoding='utf-8')
-    with pytest.raises(ValueError, match='memory manager root must be an object'):
+    with pytest.raises(ValueError, match='archive JSON root must be an object'):
         MemoryManager().load(str(path))
 
 
