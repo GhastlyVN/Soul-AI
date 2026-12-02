@@ -101,7 +101,13 @@ def _load_rows(path: str | Path) -> tuple[list[dict], str]:
             if len(rows) >= MAX_DATA_ROWS:
                 raise ValueError('training JSONL has too many rows')
             if line.strip():
-                rows.append(json.loads(line))
+                try:
+                    row = json.loads(line)
+                except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+                    raise ValueError(f'invalid training JSONL row: {error}') from error
+                if not isinstance(row, dict):
+                    raise ValueError('training JSONL rows must be objects')
+                rows.append(row)
     return rows, digest.hexdigest()
 
 
