@@ -312,6 +312,35 @@ class TrainConfig:
                 or not isinstance(self.grad_clip, (int, float))
                 or not math.isfinite(self.grad_clip) or self.grad_clip <= 0):
             raise ValueError('grad_clip must be a positive finite number')
+        for name, value in (('lr', self.lr), ('head_lr', self.head_lr),
+                            ('policy_lr', self.policy_lr),
+                            ('latent_std_max', self.latent_std_max)):
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value <= 0):
+                raise ValueError(f'{name} must be a positive finite number')
+        for name, value in (('w_recon', self.w_recon), ('w_kl', self.w_kl),
+                            ('kl_prior_weight', self.kl_prior_weight),
+                            ('kl_post_weight', self.kl_post_weight),
+                            ('free_nats', self.free_nats),
+                            ('w_reward', self.w_reward),
+                            ('w_continue', self.w_continue),
+                            ('w_action_effect', self.w_action_effect),
+                            ('w_policy', self.w_policy),
+                            ('w_value', self.w_value)):
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value < 0):
+                raise ValueError(f'{name} must be a non-negative finite number')
+        if (isinstance(self.posterior_mix, bool)
+                or not isinstance(self.posterior_mix, (int, float))
+                or not math.isfinite(self.posterior_mix)
+                or not 0.0 <= self.posterior_mix <= 1.0):
+            raise ValueError('posterior_mix must be a number in [0, 1]')
+        if not isinstance(self.normalize_advantage, bool):
+            raise ValueError('normalize_advantage must be a boolean')
+        if (isinstance(self.replay_capacity, bool)
+                or not isinstance(self.replay_capacity, int)
+                or self.replay_capacity < 1):
+            raise ValueError('replay_capacity must be a positive integer')
 
 
 @dataclass
