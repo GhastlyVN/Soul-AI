@@ -218,9 +218,13 @@ class Soul:
         """Đặt mục tiêu cho chuỗi hành động tới. Vector mục tiêu có thể
         là one-hot, hoặc bất kỳ embedding nào bạn cung cấp. Mô hình chỉ
         quan tâm rằng nó có cùng `goal_dim` đã khai báo trong config."""
-        self._goal = np.asarray(goal, dtype=np.float32)
-        if self._goal.ndim == 1:
-            self._goal = self._goal.reshape(1, -1)
+        g = np.asarray(goal, dtype=np.float32)
+        if g.ndim == 1:
+            g = g.reshape(1, -1)
+        if g.shape[1] != self.model.goal_dim:
+            raise ValueError(
+                f'goal dimension {g.shape[1]} does not match config goal_dim {self.model.goal_dim}')
+        self._goal = g
 
     def recall_skill_action(self, observation: Any) -> Optional[np.ndarray]:
         """Lấy skill phù hợp nhất với bối cảnh hiện tại để làm bias cho hành động."""
@@ -517,10 +521,14 @@ class Soul:
 
         # Vector hóa quan sát mới.
         enc = self._encode_observation(observation)
-        g = np.asarray(goal if goal is not None else
-                       (self._goal if self._goal is not None
-                        else np.zeros(self.model.goal_dim, np.float32)),
-                       dtype=np.float32).reshape(-1)
+        if goal is not None:
+            g = np.asarray(goal, dtype=np.float32).reshape(-1)
+            if g.size != self.model.goal_dim:
+                raise ValueError(
+                    f'goal dimension {g.size} does not match config goal_dim {self.model.goal_dim}')
+        else:
+            g = (self._goal if self._goal is not None
+                 else np.zeros(self.model.goal_dim, np.float32)).reshape(-1)
         if record:
             self._cur_ep.append(enc, recorded_action, reward,
                                 0.0 if done else 1.0,
