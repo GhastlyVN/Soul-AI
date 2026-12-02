@@ -1286,6 +1286,21 @@ class SafeWeightsCheckpointTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'normalization'):
                     Soul.from_safe_weights(str(path))
 
+    def test_safe_weights_rejects_duplicate_schema_slots(self):
+        from pathlib import Path
+        import tempfile
+        import torch
+
+        soul = Soul(Config())
+        path = Path(tempfile.mkdtemp()) / 'safe-weights.pt'
+        soul.save_safe_weights(str(path))
+        payload = torch.load(path, weights_only=True)
+        payload['enc_schema'] = {'temperature': 0, 'pressure': 0}
+        torch.save(payload, path)
+
+        with self.assertRaisesRegex(ValueError, 'schema'):
+            Soul.from_safe_weights(str(path))
+
     def test_safe_weights_refuses_legacy_pickle_checkpoint(self):
         from pathlib import Path
         import tempfile
