@@ -52,6 +52,21 @@ def test_cli_timeout_remains_explicit(monkeypatch):
 
     with pytest.raises(RuntimeError, match='execution timed out after 180 seconds'):
         alpha_sanity.check_cli('scripts.phase0_alpha_run')
+
+
+def test_read_json_rejects_invalid_and_non_object(tmp_path):
+    path = tmp_path / 'meta.json'
+    path.write_bytes(b'\xff\n')
+    with pytest.raises(ValueError, match='invalid JSON'):
+        alpha_sanity._read_json(path)
+    path.write_text('[]', encoding='utf-8')
+    with pytest.raises(ValueError, match='JSON root must be an object'):
+        alpha_sanity._read_json(path)
+    path.write_text('[' * 2000, encoding='utf-8')
+    with pytest.raises(ValueError, match='invalid JSON'):
+        alpha_sanity._read_json(path)
+
+
 def test_artifact_paths_reject_escape_and_absolute(tmp_path, monkeypatch):
     outside_name = f'{tmp_path.name}-outside.json'
     outside = tmp_path.parent / outside_name
