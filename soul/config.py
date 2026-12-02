@@ -279,12 +279,21 @@ class Config:
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> 'Config':
-        return cls(
-            model=ModelConfig(**d.get('model', {})),
-            obs=ObsConfig(**d.get('obs', {})),
-            train=TrainConfig(**d.get('train', {})),
-            device=d.get('device', 'cpu'),
-        )
+        if not isinstance(d, dict):
+            raise ValueError('config root must be an object')
+        sections = {name: d.get(name, {}) for name in ('model', 'obs', 'train')}
+        for name, section in sections.items():
+            if not isinstance(section, dict):
+                raise ValueError(f'config.{name} must be an object')
+        try:
+            return cls(
+                model=ModelConfig(**sections['model']),
+                obs=ObsConfig(**sections['obs']),
+                train=TrainConfig(**sections['train']),
+                device=d.get('device', 'cpu'),
+            )
+        except TypeError as error:
+            raise ValueError(f'invalid config: {error}') from error
 
     def save(self, path: str):
         import json
