@@ -23,8 +23,12 @@ class SoulRegressionTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, 'max_features'):
             ObsConfig(max_features=0)
+        with self.assertRaisesRegex(ValueError, 'max_features'):
+            ObsConfig(max_features=1.5)
         with self.assertRaisesRegex(ValueError, 'text_buckets'):
             ObsConfig(text_buckets=0)
+        with self.assertRaisesRegex(ValueError, 'text_buckets'):
+            ObsConfig(text_buckets=True)
 
     def test_model_dimensions_and_planner_controls_are_validated(self):
         with self.assertRaisesRegex(ValueError, 'hidden_dim'):

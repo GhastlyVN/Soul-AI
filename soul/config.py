@@ -26,10 +26,11 @@ class ObsConfig:
     time_scale: float = 200.0
 
     def __post_init__(self):
-        if self.max_features < 1:
-            raise ValueError('max_features must be positive.')
-        if self.text_buckets < 1:
-            raise ValueError('text_buckets must be positive.')
+        for name, value in (('max_features', self.max_features),
+                            ('text_buckets', self.text_buckets)):
+            if (isinstance(value, bool) or not isinstance(value, int)
+                    or value < 1):
+                raise ValueError(f'{name} must be a positive integer')
         for name, value in (('clip', self.clip), ('time_scale', self.time_scale)):
             if (isinstance(value, bool) or not isinstance(value, (int, float))
                     or not math.isfinite(value) or value <= 0):
