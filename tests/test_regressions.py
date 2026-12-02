@@ -35,6 +35,12 @@ class SoulRegressionTests(unittest.TestCase):
             ModelConfig(hidden_dim=0)
         with self.assertRaisesRegex(ValueError, 'goal_dim'):
             ModelConfig(goal_dim=-1)
+        with self.assertRaisesRegex(ValueError, 'goal_dim'):
+            ModelConfig(goal_dim=1.5)
+        with self.assertRaisesRegex(ValueError, 'goal_dim'):
+            ModelConfig(goal_dim=True)
+        with self.assertRaisesRegex(ValueError, 'use_goal'):
+            ModelConfig(use_goal=1)
         with self.assertRaisesRegex(ValueError, 'plan_horizon'):
             ModelConfig(plan_horizon=0)
         with self.assertRaisesRegex(ValueError, 'plan_iters'):
