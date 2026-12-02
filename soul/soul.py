@@ -748,7 +748,8 @@ class Soul:
         if (not isinstance(schema, dict)
                 or any(not isinstance(key, str) or type(slot) is not int
                        or not 0 <= slot < cfg.obs.max_features
-                       for key, slot in schema.items())):
+                       for key, slot in schema.items())
+                or len(set(schema.values())) != len(schema)):
             raise ValueError('safe-weights encoder schema is invalid')
         if type(overflow) is not int or overflow < 0:
             raise ValueError('safe-weights overflow count is invalid')
