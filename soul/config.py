@@ -222,6 +222,7 @@ class TrainConfig:
     # chinh xac gap nhieu.
     latent_std_max: float = 1.5
     w_reward: float = 1.0
+    reward_clamp: float = 10.0
     w_continue: float = 0.5
     # Phat hien tac dong cua hanh dong toi trang thai tiep theo.
     # Day la luc `Soul` thay duoc "neu lam X thi the gioi se di chuyen
