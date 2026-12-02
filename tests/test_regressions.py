@@ -68,6 +68,28 @@ class SoulRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'grad_clip'):
             TrainConfig(grad_clip=0)
 
+    def test_optimizer_and_loss_weights_are_validated(self):
+        from soul.config import TrainConfig
+
+        for name in ('lr', 'head_lr', 'policy_lr', 'latent_std_max'):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, name):
+                    TrainConfig(**{name: 0.0})
+        for name in ('w_recon', 'w_kl', 'kl_prior_weight', 'kl_post_weight',
+                     'free_nats', 'w_reward', 'w_continue', 'w_action_effect',
+                     'w_policy', 'w_value'):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, name):
+                    TrainConfig(**{name: -0.1})
+        with self.assertRaisesRegex(ValueError, 'posterior_mix'):
+            TrainConfig(posterior_mix=1.1)
+        with self.assertRaisesRegex(ValueError, 'posterior_mix'):
+            TrainConfig(posterior_mix=float('nan'))
+        with self.assertRaisesRegex(ValueError, 'normalize_advantage'):
+            TrainConfig(normalize_advantage=1)
+        with self.assertRaisesRegex(ValueError, 'replay_capacity'):
+            TrainConfig(replay_capacity=0)
+
     def test_action_columns_keep_their_own_dimension(self):
         from soul.dataset import _to_action
 
