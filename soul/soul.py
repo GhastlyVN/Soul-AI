@@ -694,8 +694,8 @@ class Soul:
         """Load a pickle checkpoint only after the caller explicitly trusts it."""
         if trusted is not True:
             raise ValueError(
-                'checkpoint deserialization requires trusted=True; '
-                'only trust files you created or verified')
+                'checkpoint deserialization requires explicit trust; pass trusted=True to load() '
+                'or trusted_checkpoint=True to Soul(...). Only trust files you created or verified.')
         raw = read_regular_bytes(path, max_bytes=MAX_CHECKPOINT_BYTES, label='checkpoint')
         ckpt = torch.load(io.BytesIO(raw), map_location=self.device, weights_only=False)
         self.model.load_state_dict(ckpt['model'])
