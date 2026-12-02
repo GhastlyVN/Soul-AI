@@ -138,6 +138,8 @@ class ArchiveMemory:
             return
         if not isinstance(payload, dict):
             raise ValueError('archive root must be an object')
+        if not payload:
+            return
         events = payload.get('events', [])
         skills = payload.get('skills', [])
         if not isinstance(events, list) or any(not isinstance(row, dict) for row in events):
@@ -167,6 +169,8 @@ class ArchiveMemory:
             payload = json.loads(raw)
         except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
             raise ValueError(f'invalid archive JSON: {error}') from error
+        if not isinstance(payload, dict):
+            raise ValueError('archive JSON root must be an object')
         self.from_dict(payload)
 
 
@@ -331,6 +335,8 @@ class MemoryManager:
             return
         if not isinstance(payload, dict):
             raise ValueError('memory manager root must be an object')
+        if not payload:
+            return
         archive = payload.get('archive', {})
         skills = payload.get('skills', [])
         if not isinstance(archive, dict):
@@ -360,6 +366,8 @@ class MemoryManager:
             payload = json.loads(raw)
         except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
             raise ValueError(f'invalid archive JSON: {error}') from error
+        if not isinstance(payload, dict):
+            raise ValueError('archive JSON root must be an object')
         self.from_dict(payload)
 
 
