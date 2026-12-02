@@ -1171,6 +1171,43 @@ class ObservationNormRuntimeTests(unittest.TestCase):
         self.assertTrue(seen)
         self.assertAlmostEqual(seen[0]['temperature'], 2.0)
 
+class SafeWeightsCheckpointTests(unittest.TestCase):
+    def test_safe_weights_round_trip_for_inference(self):
+        from pathlib import Path
+        import tempfile
+        import torch
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        soul = Soul(cfg)
+        soul._encode_observation({'temperature': 20.0})
+        soul.obs_norm = {'temperature': {'mean': 20.0, 'std': 0.5}}
+        path = Path(tempfile.mkdtemp()) / 'safe-weights.pt'
+
+        soul.save_safe_weights(str(path))
+        loaded = Soul.from_safe_weights(str(path))
+
+        self.assertEqual(loaded.enc.schema, soul.enc.schema)
+        self.assertEqual(loaded.obs_norm, soul.obs_norm)
+        self.assertEqual(loaded.replay.size, 0)
+        for key, value in soul.model.state_dict().items():
+            self.assertTrue(torch.equal(loaded.model.state_dict()[key], value))
+
+    def test_safe_weights_refuses_legacy_pickle_checkpoint(self):
+        from pathlib import Path
+        import tempfile
+
+        soul = Soul(Config())
+        path = Path(tempfile.mkdtemp()) / 'legacy.pt'
+        soul.save(str(path))
+
+        with self.assertRaisesRegex(ValueError, 'invalid safe-weights file'):
+            Soul.from_safe_weights(str(path))
+
+
 class CheckpointReplayStateTests(unittest.TestCase):
     def test_checkpoint_restores_replay_size_and_open_episode(self):
         from pathlib import Path
