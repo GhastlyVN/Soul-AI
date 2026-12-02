@@ -39,6 +39,14 @@ class SoulRegressionTests(unittest.TestCase):
             ModelConfig(action_repeat_penalty=-0.1)
         with self.assertRaisesRegex(ValueError, 'action_repeat_penalty'):
             ModelConfig(action_repeat_penalty=float('nan'))
+        with self.assertRaisesRegex(ValueError, 'action_dim'):
+            ModelConfig(action_dim=1.5)
+        with self.assertRaisesRegex(ValueError, 'latent_dim'):
+            ModelConfig(latent_dim=2.5)
+        with self.assertRaisesRegex(ValueError, 'discrete_dim'):
+            ModelConfig(discrete_dim=0.5)
+        with self.assertRaisesRegex(ValueError, 'plan_elite'):
+            ModelConfig(plan_elite=True)
 
     def test_training_schedule_values_are_validated(self):
         from soul.config import TrainConfig

@@ -72,15 +72,19 @@ class ModelConfig:
     action_repeat_penalty: float = 0.3
 
     def __post_init__(self):
-        if self.action_dim < 1:
-            raise ValueError('action_dim must be positive.')
-        if not 0 <= self.discrete_dim <= self.action_dim:
+        for name, value in (('action_dim', self.action_dim),
+                            ('latent_dim', self.latent_dim),
+                            ('plan_elite', self.plan_elite)):
+            if (isinstance(value, bool) or not isinstance(value, int)
+                    or value < 1):
+                raise ValueError(f'{name} must be a positive integer')
+        if (isinstance(self.discrete_dim, bool)
+                or not isinstance(self.discrete_dim, int)
+                or not 0 <= self.discrete_dim <= self.action_dim):
             raise ValueError(
                 f'discrete_dim ({self.discrete_dim}) phải nằm trong '
                 f'[0, action_dim ({self.action_dim})].'
             )
-        if self.plan_elite < 1:
-            raise ValueError('plan_elite must be positive.')
         if self.plan_elite >= self.plan_samples:
             raise ValueError('plan_elite phải nhỏ hơn plan_samples.')
         if self.latent_dim < 2:
