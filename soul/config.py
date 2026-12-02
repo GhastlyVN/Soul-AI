@@ -281,6 +281,33 @@ class TrainConfig:
     warmup_updates: int = 100
     seed: int = 0
 
+    def __post_init__(self):
+        for name, value in (('batch_size', self.batch_size),
+                            ('seq_len', self.seq_len),
+                            ('updates_per_batch', self.updates_per_batch),
+                            ('imagine_horizon', self.imagine_horizon)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f'{name} must be a positive integer')
+        for name, value in (('warmup_updates', self.warmup_updates),
+                            ('slow_posterior_updates',
+                             self.slow_posterior_updates)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f'{name} must be a non-negative integer')
+        if (isinstance(self.gamma, bool)
+                or not isinstance(self.gamma, (int, float))
+                or not math.isfinite(self.gamma)
+                or not 0.0 <= self.gamma <= 1.0):
+            raise ValueError('gamma must be a number in [0, 1]')
+        for name, value in (('entropy_weight', self.entropy_weight),
+                            ('weight_decay', self.weight_decay)):
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value < 0):
+                raise ValueError(f'{name} must be a non-negative finite number')
+        if (isinstance(self.grad_clip, bool)
+                or not isinstance(self.grad_clip, (int, float))
+                or not math.isfinite(self.grad_clip) or self.grad_clip <= 0):
+            raise ValueError('grad_clip must be a positive finite number')
+
 
 @dataclass
 class Config:
