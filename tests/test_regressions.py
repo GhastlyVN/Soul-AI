@@ -1196,6 +1196,24 @@ class SafeWeightsCheckpointTests(unittest.TestCase):
         for key, value in soul.model.state_dict().items():
             self.assertTrue(torch.equal(loaded.model.state_dict()[key], value))
 
+    def test_safe_weights_rejects_malformed_normalization(self):
+        from pathlib import Path
+        import tempfile
+        import torch
+
+        soul = Soul(Config())
+        path = Path(tempfile.mkdtemp()) / 'safe-weights.pt'
+        soul.save_safe_weights(str(path))
+        payload = torch.load(path, weights_only=True)
+
+        for stats in ({}, {'mean': 0.0, 'std': 0.0},
+                      {'mean': float('nan'), 'std': 1.0}):
+            payload['obs_norm'] = {'temperature': stats}
+            torch.save(payload, path)
+            with self.subTest(stats=stats):
+                with self.assertRaisesRegex(ValueError, 'normalization'):
+                    Soul.from_safe_weights(str(path))
+
     def test_safe_weights_refuses_legacy_pickle_checkpoint(self):
         from pathlib import Path
         import tempfile
