@@ -1157,7 +1157,7 @@ class ObservationNormRuntimeTests(unittest.TestCase):
         soul.save(str(path))
 
         loaded = self._make_soul()
-        loaded.load(str(path))
+        loaded.load(str(path), trusted=True)
         seen = []
         original = loaded.enc.encode
 
