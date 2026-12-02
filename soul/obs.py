@@ -69,7 +69,18 @@ class ObsEncoder:
 
     def load_schema(self, schema: Dict[str, int]):
         """Nap lai tuong o tu checkpoint cu (xem soul.load)."""
-        self._schema = {str(k): int(v) for k, v in schema.items()}
+        if not isinstance(schema, dict):
+            raise ValueError('encoder schema must be an object')
+        seen = set()
+        for key, slot in schema.items():
+            if not isinstance(key, str) or type(slot) is not int:
+                raise ValueError('encoder schema must map strings to integers')
+            if not 0 <= slot < self.cfg.max_features:
+                raise ValueError('encoder schema slot is out of range')
+            if slot in seen:
+                raise ValueError('encoder schema must not contain duplicate slots')
+            seen.add(slot)
+        self._schema = dict(schema)
         self.overflow = 0
         self.overflow_by_path = {}
 

@@ -1286,6 +1286,15 @@ class SafeWeightsCheckpointTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'normalization'):
                     Soul.from_safe_weights(str(path))
 
+    def test_encoder_schema_rejects_invalid_slots(self):
+        from soul.obs import ObsEncoder
+
+        enc = ObsEncoder()
+        for schema in ({'a': 0, 'b': 0}, {'a': 999999}, {'a': '0'}, []):
+            with self.subTest(schema=schema):
+                with self.assertRaisesRegex(ValueError, 'schema'):
+                    enc.load_schema(schema)
+
     def test_safe_weights_rejects_duplicate_schema_slots(self):
         from pathlib import Path
         import tempfile
