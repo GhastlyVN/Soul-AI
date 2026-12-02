@@ -85,6 +85,23 @@ class ModelConfig:
             raise ValueError('plan_elite phải nhỏ hơn plan_samples.')
         if self.latent_dim < 2:
             raise ValueError('latent_dim phải >= 2, nếu không KL không nghĩa được.')
+        if self.goal_dim < 0:
+            raise ValueError('goal_dim must be non-negative.')
+        for name, value in (('hidden_dim', self.hidden_dim),
+                            ('plan_horizon', self.plan_horizon),
+                            ('plan_samples', self.plan_samples)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f'{name} must be a positive integer')
+        if (isinstance(self.plan_iters, bool)
+                or not isinstance(self.plan_iters, int)
+                or self.plan_iters < 0):
+            raise ValueError('plan_iters must be a non-negative integer')
+        if (isinstance(self.action_repeat_penalty, bool)
+                or not isinstance(self.action_repeat_penalty, (int, float))
+                or not math.isfinite(self.action_repeat_penalty)
+                or self.action_repeat_penalty < 0):
+            raise ValueError(
+                'action_repeat_penalty must be a non-negative finite number')
 
 
 @dataclass
