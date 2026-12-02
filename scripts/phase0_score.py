@@ -182,7 +182,7 @@ def score(checkpoint: str | Path, output: str | Path, seeds: list[int],
         if cfg.model.action_dim != 9 or cfg.model.discrete_dim != 9:
             raise ValueError('checkpoint must use MiniCraft nine-way discrete actions')
         cfg.device = 'cuda' if torch.cuda.is_available() else 'cpu'
-        soul = Soul(cfg, checkpoint=str(snapshot))
+        soul = Soul(cfg, checkpoint=str(snapshot), trusted_checkpoint=True)
     
     finally:
         snapshot.unlink(missing_ok=True)

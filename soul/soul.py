@@ -138,7 +138,8 @@ MAX_CHECKPOINT_BYTES = 2 * 1024**3
 class Soul:
     """Một 'linh hồn' độc lập — chỉ biết quan sát, hành động, học."""
 
-    def __init__(self, cfg: Optional[Config] = None, checkpoint: Optional[str] = None):
+    def __init__(self, cfg: Optional[Config] = None, checkpoint: Optional[str] = None,
+                 *, trusted_checkpoint: bool = False):
         self.cfg = cfg or Config()
         self.rng = np.random.default_rng(self.cfg.train.seed)
         torch.manual_seed(self.cfg.train.seed)
@@ -182,7 +183,7 @@ class Soul:
         self._goal = None
 
         if checkpoint:
-            self.load(checkpoint)
+            self.load(checkpoint, trusted=trusted_checkpoint)
 
     # -----------------------------------------------------------------
     def _encode_observation(self, observation: Any, **kwargs):
@@ -689,8 +690,12 @@ class Soul:
         with open_output(p, append=False, binary=True) as stream:
             torch.save(state, stream)
 
-    def load(self, path: str):
-        """Nạp checkpoint, phục hồi nguyên trạng."""
+    def load(self, path: str, *, trusted: bool = False):
+        """Load a pickle checkpoint only after the caller explicitly trusts it."""
+        if trusted is not True:
+            raise ValueError(
+                'checkpoint deserialization requires trusted=True; '
+                'only trust files you created or verified')
         raw = read_regular_bytes(path, max_bytes=MAX_CHECKPOINT_BYTES, label='checkpoint')
         ckpt = torch.load(io.BytesIO(raw), map_location=self.device, weights_only=False)
         self.model.load_state_dict(ckpt['model'])
