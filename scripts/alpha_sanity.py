@@ -27,13 +27,20 @@ def _reject_duplicate_json_keys(
     return result
 
 
-def _read_json(path: Path) -> dict:
-    value = json.loads(
-        path.read_text(encoding='utf-8-sig'),
-        object_pairs_hook=_reject_duplicate_json_keys)
+def _parse_json(raw: bytes, label: str) -> dict:
+    try:
+        value = json.loads(
+            raw.decode('utf-8-sig'),
+            object_pairs_hook=_reject_duplicate_json_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+        raise ValueError(f'invalid JSON in {label}: {error}') from error
     if not isinstance(value, dict):
-        raise ValueError(f'JSON root must be an object: {path}')
+        raise ValueError(f'JSON root must be an object: {label}')
     return value
+
+
+def _read_json(path: Path) -> dict:
+    return _parse_json(path.read_bytes(), str(path))
 
 
 def _sha256_file(path: Path) -> set[str]:
@@ -118,11 +125,7 @@ def check_phase1_archives() -> int:
         manifest_bytes = task_path.read_bytes()
         if entry['manifest_sha256'] not in _sha256_file(task_path):
             raise ValueError(f'{task}: manifest hash mismatch')
-        manifest = json.loads(
-            manifest_bytes.decode('utf-8-sig'),
-            object_pairs_hook=_reject_duplicate_json_keys)
-        if not isinstance(manifest, dict):
-            raise ValueError(f'{task}: manifest root is not an object')
+        manifest = _parse_json(manifest_bytes, f'{task}: manifest')
         trace_path = _artifact_path(manifest['trace_path'])
         if manifest['trace_sha256'] not in _sha256_file(trace_path):
             raise ValueError(f'{task}: trace hash mismatch')
@@ -152,11 +155,8 @@ def check_phase1_archives() -> int:
         manifest_bytes = task_manifest_path.read_bytes()
         if entry['manifest_sha256'] not in _sha256_file(task_manifest_path):
             raise ValueError(f'{task}: distillation manifest hash mismatch')
-        task_manifest = json.loads(
-            manifest_bytes.decode('utf-8-sig'),
-            object_pairs_hook=_reject_duplicate_json_keys)
-        if not isinstance(task_manifest, dict):
-            raise ValueError(f'{task}: distillation manifest root is not an object')
+        task_manifest = _parse_json(
+            manifest_bytes, f'{task}: distillation manifest')
         for path_key, hash_key in (
                 ('skill_path', 'skill_sha256'),
                 ('training_examples_path', 'training_examples_sha256')):
