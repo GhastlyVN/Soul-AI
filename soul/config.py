@@ -285,12 +285,15 @@ class Config:
         for name, section in sections.items():
             if not isinstance(section, dict):
                 raise ValueError(f'config.{name} must be an object')
+        device = d.get('device', 'cpu')
+        if not isinstance(device, str) or not device.strip():
+            raise ValueError('config.device must be a non-empty string')
         try:
             return cls(
                 model=ModelConfig(**sections['model']),
                 obs=ObsConfig(**sections['obs']),
                 train=TrainConfig(**sections['train']),
-                device=d.get('device', 'cpu'),
+                device=device,
             )
         except TypeError as error:
             raise ValueError(f'invalid config: {error}') from error
