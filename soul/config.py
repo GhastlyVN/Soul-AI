@@ -299,7 +299,8 @@ class TrainConfig:
                 raise ValueError(f'{name} must be a positive integer')
         for name, value in (('warmup_updates', self.warmup_updates),
                             ('slow_posterior_updates',
-                             self.slow_posterior_updates)):
+                             self.slow_posterior_updates),
+                            ('seed', self.seed)):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise ValueError(f'{name} must be a non-negative integer')
         if (isinstance(self.gamma, bool)

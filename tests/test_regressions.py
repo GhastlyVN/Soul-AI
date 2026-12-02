@@ -73,6 +73,12 @@ class SoulRegressionTests(unittest.TestCase):
             TrainConfig(warmup_updates=-1)
         with self.assertRaisesRegex(ValueError, 'slow_posterior_updates'):
             TrainConfig(slow_posterior_updates=-1)
+        with self.assertRaisesRegex(ValueError, 'seed'):
+            TrainConfig(seed=-1)
+        with self.assertRaisesRegex(ValueError, 'seed'):
+            TrainConfig(seed=1.5)
+        with self.assertRaisesRegex(ValueError, 'seed'):
+            TrainConfig(seed=True)
         with self.assertRaisesRegex(ValueError, 'gamma'):
             TrainConfig(gamma=1.5)
         with self.assertRaisesRegex(ValueError, 'entropy_weight'):
