@@ -1195,6 +1195,27 @@ class DatasetIngestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             to_episodes(soul, eps, 2)
 
+    def test_ingest_rejects_nonfinite_rewards(self):
+        from soul.dataset import to_episodes
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.train.seq_len = 2
+        soul = Soul(cfg)
+        eps = [{
+            'obs': [{'x': 0.1}],
+            'act': [np.zeros(1, np.float32)],
+            'rew': [0.0],
+            'done': [True],
+        }]
+        for reward in (float('nan'), float('inf'), float('-inf')):
+            with self.subTest(reward=reward):
+                eps[0]['rew'][0] = reward
+                with self.assertRaisesRegex(ValueError, 'rewards'):
+                    to_episodes(soul, eps, 0)
+
 class ObservationNormRuntimeTests(unittest.TestCase):
     def _make_soul(self):
         cfg = Config()

@@ -49,6 +49,7 @@ Moi phan giong `obs__` bien se ghep vao mot dict quan sat chung.
 import argparse
 import csv
 import io
+import math
 import os
 import sys
 import zipfile
@@ -314,6 +315,9 @@ def to_episodes(soul, eps: List[Dict[str, Any]], goal_dim: int,
     for e in eps:
         ep = Episode()
         for o, a, r, d in zip(e['obs'], e['act'], e['rew'], e['done']):
+            r = float(r)
+            if not math.isfinite(r):
+                raise ValueError('Imported replay rewards must be finite.')
             applied = np.asarray(a, dtype=np.float32).reshape(-1)
             expected = format_action(applied, soul.cfg)
             if applied.size != soul.cfg.model.action_dim or not np.allclose(
@@ -324,7 +328,7 @@ def to_episodes(soul, eps: List[Dict[str, Any]], goal_dim: int,
             if stats is not None:
                 o = apply_norm(o, stats)
             enc = soul.enc.encode(o)
-            ep.append(enc, applied, float(r), 0.0 if d else 1.0, g)
+            ep.append(enc, applied, r, 0.0 if d else 1.0, g)
         if len(ep.actions):
             out.append(ep)
     return out
