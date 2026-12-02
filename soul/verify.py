@@ -390,7 +390,7 @@ def test_save_load(seed=0):
 
     soul.save('verify_tmp_ckpt.pt')
 
-    soul2 = Soul(cfg, checkpoint='verify_tmp_ckpt.pt')
+    soul2 = Soul(cfg, checkpoint='verify_tmp_ckpt.pt', trusted_checkpoint=True)
 
     ok_schema = (soul.enc.schema == soul2.enc.schema)
     ok_w = all(torch.allclose(soul.model.state_dict()[k], soul2.model.state_dict()[k])

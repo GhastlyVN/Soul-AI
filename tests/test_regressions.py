@@ -300,6 +300,13 @@ class SoulRegressionTests(unittest.TestCase):
                 os.remove(path)
 
 
+    def test_checkpoint_load_requires_explicit_trust(self):
+        cfg = Config()
+        with self.assertRaisesRegex(ValueError, 'trusted=True'):
+            Soul(cfg).load('untrusted.pt')
+        with self.assertRaisesRegex(ValueError, 'trusted=True'):
+            Soul(cfg, checkpoint='untrusted.pt')
+
     def test_checkpoint_cannot_select_an_archive_to_load(self):
         import torch
 
@@ -318,7 +325,7 @@ class SoulRegressionTests(unittest.TestCase):
                 side_effect=AssertionError('checkpoint-controlled archive path followed'),
             ):
                 restored = Soul(cfg)
-                restored.load(path)
+                restored.load(path, trusted=True)
         finally:
             if os.path.exists(path):
                 os.remove(path)
@@ -472,14 +479,14 @@ class SoulRegressionTests(unittest.TestCase):
                 handle.write(b'x' * 64)
             with patch.object(soul_module, 'MAX_CHECKPOINT_BYTES', 8):
                 with self.assertRaisesRegex(ValueError, 'byte limit'):
-                    Soul(Config()).load(path)
+                    Soul(Config()).load(path, trusted=True)
             alias = os.path.join(dirname, 'alias.pt')
             try:
                 os.symlink(path, alias)
             except OSError as error:
                 self.skipTest(f'symlink creation is unavailable: {error}')
             with self.assertRaisesRegex(ValueError, 'regular|opened safely'):
-                Soul(Config()).load(alias)
+                Soul(Config()).load(alias, trusted=True)
     def test_bounded_reader_keeps_binary_bytes_on_windows(self):
         from soul.safe_io import read_regular_bytes
 
@@ -1150,7 +1157,7 @@ class ObservationNormRuntimeTests(unittest.TestCase):
         soul.save(str(path))
 
         loaded = self._make_soul()
-        loaded.load(str(path))
+        loaded.load(str(path), trusted=True)
         seen = []
         original = loaded.enc.encode
 
@@ -1195,7 +1202,7 @@ class CheckpointReplayStateTests(unittest.TestCase):
 
         path = Path(tempfile.mkdtemp()) / 'soul.pt'
         soul.save(str(path))
-        loaded = Soul(cfg, checkpoint=str(path))
+        loaded = Soul(cfg, checkpoint=str(path), trusted_checkpoint=True)
 
         self.assertEqual(loaded.replay.size, 6)
         self.assertEqual(len(loaded._cur_ep), 2)

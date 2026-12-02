@@ -50,7 +50,8 @@ class CheckpointBoundaryTests(unittest.TestCase):
 
     def test_checkpoint_snapshot_hashes_the_exact_bytes_loaded(self):
         class CapturingSoul:
-            def load(self, path):
+            def load(self, path, *, trusted=False):
+                self.trusted = trusted
                 self.loaded_path = Path(path)
                 self.loaded_bytes = self.loaded_path.read_bytes()
 
@@ -63,6 +64,7 @@ class CheckpointBoundaryTests(unittest.TestCase):
             actual = load_checkpoint_snapshot(soul, source, expected_sha256=expected)
             self.assertEqual(actual, expected)
             self.assertEqual(soul.loaded_bytes, payload)
+            self.assertTrue(soul.trusted)
             self.assertFalse(soul.loaded_path.exists())
         finally:
             source.unlink(missing_ok=True)

@@ -643,7 +643,7 @@ def load_checkpoint_snapshot(soul, checkpoint_path, expected_sha256):
         if expected is not None and actual_sha256 != expected:
             raise ValueError('diagnostic checkpoint SHA-256 does not match the expected digest')
 
-        soul.load(str(snapshot_path))
+        soul.load(str(snapshot_path), trusted=True)
         return actual_sha256
     finally:
         if snapshot_path is not None:
