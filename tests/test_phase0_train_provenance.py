@@ -6,6 +6,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from scripts import phase0_train
 
@@ -45,6 +46,17 @@ class _Soul:
         Path(path).write_text(
             json.dumps(extra, ensure_ascii=False, sort_keys=True) + '\n',
             encoding='utf-8')
+
+
+def test_phase0_train_rejects_non_object_jsonl_rows(tmp_path):
+    data = tmp_path / 'train.jsonl'
+    data.write_text('[]\n', encoding='utf-8')
+    with pytest.raises(ValueError, match='training JSONL rows must be objects'):
+        phase0_train._load_rows(data)
+
+    data.write_bytes(b'\xff\n')
+    with pytest.raises(ValueError, match='invalid training JSONL row'):
+        phase0_train._load_rows(data)
 
 
 def test_phase0_train_attaches_provenance_at_save_time(tmp_path, monkeypatch):
