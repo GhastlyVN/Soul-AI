@@ -15,6 +15,7 @@ import io
 import json
 import math
 import pickle
+from numbers import Real
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -135,6 +136,25 @@ class SoulBrain:
 
 
 MAX_CHECKPOINT_BYTES = 2 * 1024**3
+
+
+def _checked_obs_norm(value):
+    if not isinstance(value, dict):
+        raise ValueError('safe-weights normalization must be an object')
+    checked = {}
+    for key, stats in value.items():
+        if not isinstance(key, str) or not isinstance(stats, dict):
+            raise ValueError('safe-weights normalization entries must be objects')
+        mean = stats.get('mean')
+        std = stats.get('std')
+        if (not isinstance(mean, Real) or isinstance(mean, bool)
+                or not isinstance(std, Real) or isinstance(std, bool)
+                or not math.isfinite(mean) or not math.isfinite(std)
+                or std <= 0):
+            raise ValueError('safe-weights normalization statistics are invalid')
+        checked[key] = {'mean': float(mean), 'std': float(std)}
+    return checked
+
 
 class Soul:
     """Một 'linh hồn' độc lập — chỉ biết quan sát, hành động, học."""
@@ -699,7 +719,7 @@ class Soul:
             'model': self.model.state_dict(),
             'enc_schema': self.enc.schema,
             'enc_overflow': int(self.enc.overflow),
-            'obs_norm': self.obs_norm,
+            'obs_norm': _checked_obs_norm(self.obs_norm),
         }
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -734,6 +754,7 @@ class Soul:
             raise ValueError('safe-weights overflow count is invalid')
         if not isinstance(obs_norm, dict) or not isinstance(weights, dict):
             raise ValueError('safe-weights normalization and model state must be objects')
+        obs_norm = _checked_obs_norm(obs_norm)
         if device is not None:
             if not isinstance(device, str):
                 raise ValueError('device must be a string')
