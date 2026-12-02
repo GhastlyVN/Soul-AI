@@ -134,10 +134,20 @@ class ArchiveMemory:
         return {'events': self.events, 'skills': self.skills}
 
     def from_dict(self, payload: Optional[Dict[str, Any]]):
+        if payload is None:
+            return
+        if not isinstance(payload, dict):
+            raise ValueError('archive root must be an object')
         if not payload:
             return
-        self.events = list(payload.get('events', []))[-self.max_events:]
-        self.skills = list(payload.get('skills', []))[-self.max_skills:]
+        events = payload.get('events', [])
+        skills = payload.get('skills', [])
+        if not isinstance(events, list) or any(not isinstance(row, dict) for row in events):
+            raise ValueError('archive events must be a list of objects')
+        if not isinstance(skills, list) or any(not isinstance(row, dict) for row in skills):
+            raise ValueError('archive skills must be a list of objects')
+        self.events = events[-self.max_events:]
+        self.skills = skills[-self.max_skills:]
 
     def save(self, path: str):
         import json
@@ -155,7 +165,13 @@ class ArchiveMemory:
         except ImportError:  # pragma: no cover - run as a script
             from safe_io import read_regular_bytes
         raw = read_regular_bytes(path, max_bytes=MAX_ARCHIVE_BYTES, label='archive')
-        self.from_dict(json.loads(raw))
+        try:
+            payload = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+            raise ValueError(f'invalid archive JSON: {error}') from error
+        if not isinstance(payload, dict):
+            raise ValueError('archive JSON root must be an object')
+        self.from_dict(payload)
 
 
 class MemoryManager:
@@ -315,11 +331,20 @@ class MemoryManager:
         return {'archive': self.archive.to_dict(), 'skills': [s for s in self.skills.skills]}
 
     def from_dict(self, payload: Optional[Dict[str, Any]]):
+        if payload is None:
+            return
+        if not isinstance(payload, dict):
+            raise ValueError('memory manager root must be an object')
         if not payload:
             return
-        self.archive.from_dict(payload.get('archive', {}))
+        archive = payload.get('archive', {})
         skills = payload.get('skills', [])
-        self.skills.skills = list(skills)[-self.skills.maxlen:]
+        if not isinstance(archive, dict):
+            raise ValueError('memory archive must be an object')
+        if not isinstance(skills, list) or any(not isinstance(row, dict) for row in skills):
+            raise ValueError('memory skills must be a list of objects')
+        self.archive.from_dict(archive)
+        self.skills.skills = skills[-self.skills.maxlen:]
 
     def save(self, path: str):
         import json
@@ -337,7 +362,13 @@ class MemoryManager:
         except ImportError:  # pragma: no cover - run as a script
             from safe_io import read_regular_bytes
         raw = read_regular_bytes(path, max_bytes=MAX_ARCHIVE_BYTES, label='archive')
-        self.from_dict(json.loads(raw))
+        try:
+            payload = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+            raise ValueError(f'invalid archive JSON: {error}') from error
+        if not isinstance(payload, dict):
+            raise ValueError('archive JSON root must be an object')
+        self.from_dict(payload)
 
 
 class Episode:
