@@ -40,6 +40,30 @@ class SoulRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'action_repeat_penalty'):
             ModelConfig(action_repeat_penalty=float('nan'))
 
+    def test_training_schedule_values_are_validated(self):
+        from soul.config import TrainConfig
+
+        with self.assertRaisesRegex(ValueError, 'batch_size'):
+            TrainConfig(batch_size=0)
+        with self.assertRaisesRegex(ValueError, 'seq_len'):
+            TrainConfig(seq_len=0)
+        with self.assertRaisesRegex(ValueError, 'updates_per_batch'):
+            TrainConfig(updates_per_batch=0)
+        with self.assertRaisesRegex(ValueError, 'imagine_horizon'):
+            TrainConfig(imagine_horizon=0)
+        with self.assertRaisesRegex(ValueError, 'warmup_updates'):
+            TrainConfig(warmup_updates=-1)
+        with self.assertRaisesRegex(ValueError, 'slow_posterior_updates'):
+            TrainConfig(slow_posterior_updates=-1)
+        with self.assertRaisesRegex(ValueError, 'gamma'):
+            TrainConfig(gamma=1.5)
+        with self.assertRaisesRegex(ValueError, 'entropy_weight'):
+            TrainConfig(entropy_weight=float('nan'))
+        with self.assertRaisesRegex(ValueError, 'weight_decay'):
+            TrainConfig(weight_decay=-0.1)
+        with self.assertRaisesRegex(ValueError, 'grad_clip'):
+            TrainConfig(grad_clip=0)
+
     def test_action_columns_keep_their_own_dimension(self):
         from soul.dataset import _to_action
 
