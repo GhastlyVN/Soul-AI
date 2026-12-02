@@ -724,16 +724,16 @@ class Soul:
         weights = payload.get('model')
         if not isinstance(config, dict):
             raise ValueError('safe-weights config must be an object')
+        cfg = Config.from_dict(config)
         if (not isinstance(schema, dict)
                 or any(not isinstance(key, str) or type(slot) is not int
-                       or not 0 <= slot < config.get('obs', {}).get('max_features', 0)
+                       or not 0 <= slot < cfg.obs.max_features
                        for key, slot in schema.items())):
             raise ValueError('safe-weights encoder schema is invalid')
         if type(overflow) is not int or overflow < 0:
             raise ValueError('safe-weights overflow count is invalid')
         if not isinstance(obs_norm, dict) or not isinstance(weights, dict):
             raise ValueError('safe-weights normalization and model state must be objects')
-        cfg = Config.from_dict(config)
         if device is not None:
             if not isinstance(device, str):
                 raise ValueError('device must be a string')
