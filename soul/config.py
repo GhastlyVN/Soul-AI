@@ -1,5 +1,6 @@
 """Cấu hình mô hình — không phụ thuộc gì ngoài PyTorch và NumPy."""
 
+import math
 from dataclasses import dataclass, asdict, field
 from typing import Any, Dict
 
@@ -29,6 +30,10 @@ class ObsConfig:
             raise ValueError('max_features must be positive.')
         if self.text_buckets < 1:
             raise ValueError('text_buckets must be positive.')
+        for name, value in (('clip', self.clip), ('time_scale', self.time_scale)):
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(value) or value <= 0):
+                raise ValueError(f'{name} must be a finite positive number')
 
 
 @dataclass

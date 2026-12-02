@@ -50,6 +50,18 @@ def test_config_load_rejects_invalid_device(tmp_path):
             Config.load(str(path))
 
 
+def test_config_load_rejects_invalid_observation_scales(tmp_path):
+    path = tmp_path / 'config.json'
+    for key, value in (('clip', '0'), ('clip', '-1'), ('clip', 'NaN'),
+                       ('clip', 'Infinity'), ('time_scale', '0'),
+                       ('time_scale', '"fast"')):
+        path.write_text('{"obs": {"' + key + '": ' + value + '}}',
+                        encoding='utf-8')
+        with pytest.raises(
+                ValueError, match=f'{key} must be a finite positive number'):
+            Config.load(str(path))
+
+
 def test_memory_archive_load_rejects_invalid_rows(tmp_path):
     path = tmp_path / 'memory.json'
     path.write_text('[]', encoding='utf-8')
