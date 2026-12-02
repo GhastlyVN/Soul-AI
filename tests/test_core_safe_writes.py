@@ -42,6 +42,14 @@ def test_config_load_rejects_non_object_root_and_sections(tmp_path):
         Config.load(str(path))
 
 
+def test_config_load_rejects_invalid_device(tmp_path):
+    path = tmp_path / 'config.json'
+    for value in ('123', '""'):
+        path.write_text('{"device": ' + value + '}', encoding='utf-8')
+        with pytest.raises(ValueError, match='config.device must be a non-empty string'):
+            Config.load(str(path))
+
+
 def test_memory_archive_load_rejects_invalid_rows(tmp_path):
     path = tmp_path / 'memory.json'
     path.write_text('[]', encoding='utf-8')
