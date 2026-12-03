@@ -1611,3 +1611,39 @@ class PlanValueBootstrapTests(unittest.TestCase):
         self.assertGreater(len(calls), 0)
         self.assertEqual(action.shape, (1,))
         self.assertTrue(np.all(np.isfinite(action)))
+
+    def test_positive_weight_changes_the_selected_action(self):
+        import torch
+
+        soul = self._make_soul()
+        soul.model.reward_head.forward = lambda h, z: torch.zeros(h.shape[0])
+        soul.model.value_head.forward = (
+            lambda h, z, g: torch.tensor([0.0, 5.0, 0.0, 0.0]))
+
+        def sample_each_candidate():
+            values = iter(range(4))
+
+            def fake_sample(mean, logstd, logits, deterministic=False):
+                return torch.tensor([[float(next(values))]])
+
+            return fake_sample
+
+        soul.cfg.model.plan_value_weight = 0.0
+        soul.model.policy_head.sample = sample_each_candidate()
+        baseline = soul.plan_action({'x': 0.0}, n_samples=4)
+
+        soul.reset_state()
+        soul.cfg.model.plan_value_weight = 1.0
+        soul.model.policy_head.sample = sample_each_candidate()
+        chosen = soul.plan_action({'x': 0.0}, n_samples=4)
+
+        # Zero value weight keeps the first tied candidate; the value head
+        # makes candidate 1 strictly better, so the planner must switch.
+        self.assertAlmostEqual(float(baseline[0]), 0.0, places=6)
+        self.assertAlmostEqual(float(chosen[0]), 1.0, places=6)
+
+    def test_plan_value_weight_round_trips_through_config(self):
+        cfg = Config()
+        cfg.model.plan_value_weight = 0.25
+        restored = Config.from_dict(cfg.to_dict())
+        self.assertEqual(restored.model.plan_value_weight, 0.25)

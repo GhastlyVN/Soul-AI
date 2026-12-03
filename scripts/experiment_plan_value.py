@@ -96,6 +96,9 @@ def main():
     ap.add_argument('--out', type=str, default='')
     args = ap.parse_args()
 
+    # Seed torch too: action sampling and head initialisation otherwise use an
+    # unseeded global RNG, so the checkpoint could not be reproduced.
+    torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     cfg = apply_plan_samples(build_cfg(), args.plan_samples)
     soul = Soul(cfg)
@@ -124,6 +127,7 @@ def main():
 
     payload = {
         'train_seed': args.seed,
+        'torch_seed': args.seed,
         'checkpoint': args.checkpoint,
         'eval_seed_offset': args.eval_seed_offset,
         'train_episodes': args.train_episodes,

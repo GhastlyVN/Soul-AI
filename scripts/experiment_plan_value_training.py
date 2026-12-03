@@ -58,6 +58,7 @@ def build_cfg():
 
 
 def train(seed, episodes, weight, plan_samples=0):
+    torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     cfg = build_cfg()
     if plan_samples > 0:
