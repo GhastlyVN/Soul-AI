@@ -1647,3 +1647,54 @@ class PlanValueBootstrapTests(unittest.TestCase):
         cfg.model.plan_value_weight = 0.25
         restored = Config.from_dict(cfg.to_dict())
         self.assertEqual(restored.model.plan_value_weight, 0.25)
+
+    def test_planner_flags_are_validated(self):
+        self.assertTrue(ModelConfig().plan_clip_actions)
+        self.assertFalse(ModelConfig().plan_rollout)
+        for name in ('plan_clip_actions', 'plan_rollout'):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, name):
+                    ModelConfig(**{name: 1})
+
+    def test_planner_flags_round_trip_through_config(self):
+        cfg = Config()
+        cfg.model.plan_clip_actions = False
+        cfg.model.plan_rollout = True
+        restored = Config.from_dict(cfg.to_dict())
+        self.assertFalse(restored.model.plan_clip_actions)
+        self.assertTrue(restored.model.plan_rollout)
+
+    def test_plan_clip_actions_returns_the_applied_action(self):
+        import torch
+
+        soul = self._make_soul()
+        soul.model.policy_head.sample = lambda *a, **k: torch.tensor([[5.0]])
+        action = soul.plan_action({'x': 0.0}, n_samples=4)
+        self.assertAlmostEqual(float(action[0]), 1.0, places=6)
+
+        soul.cfg.model.plan_clip_actions = False
+        soul.reset_state()
+        raw = soul.plan_action({'x': 0.0}, n_samples=4)
+        self.assertAlmostEqual(float(raw[0]), 5.0, places=6)
+
+    def test_plan_rollout_adds_lookahead_steps(self):
+        def step_calls(soul):
+            calls = [0]
+            original = soul.model.dynamics.step
+
+            def spy(*args, **kwargs):
+                calls[0] += 1
+                return original(*args, **kwargs)
+
+            soul.model.dynamics.step = spy
+            soul.plan_action({'x': 0.0}, n_samples=4)
+            return calls[0]
+
+        soul = self._make_soul()
+        self.assertEqual(step_calls(soul), 2)
+
+        soul = self._make_soul()
+        soul.cfg.model.plan_elite = 2
+        soul.cfg.model.plan_horizon = 3
+        soul.cfg.model.plan_rollout = True
+        self.assertEqual(step_calls(soul), 4)

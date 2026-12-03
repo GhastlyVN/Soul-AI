@@ -51,3 +51,14 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
   30-seed exploratory run showed the same sign (+19.06, lower +13.63).
   Planner-only, frozen policy; details and limits in
   `docs/PLAN_VALUE_RESULTS.md`. No training or MiniCraft claim.
+- `ModelConfig.plan_clip_actions` (default `True`) and `plan_rollout`
+  (default `False`) wire the previously unused `plan_horizon`/`plan_elite`
+  into the planner. Both are opt-in flags with validation and tests.
+- Weight sweep on fresh tuning seeds `8300-8319` selected `w=2` (paired mean
+  +52.28, lower +22.45). Two independent fresh holdout blocks confirmed:
+  `9100-9119`: baseline -95.61, `w=2` -67.67, paired +27.93, lower +10.29;
+  `9200-9219`: baseline -230.23, `w=2` -158.63, paired +71.60, lower +44.32.
+- Clip ablation: `plan_clip_actions=True` helps the baseline planner (+21.55
+  mean, lower +9.16) but hurts when combined with the value term (−11.36 mean,
+  lower −27.40). Multi-step rollout (h=2,3) does not improve on this
+  checkpoint. Full results in `docs/PLAN_VALUE_RESULTS.md`.

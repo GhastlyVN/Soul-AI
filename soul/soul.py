@@ -353,6 +353,14 @@ class Soul:
                 cand = torch.cat([cand, pad], -1)
             elif cand.shape[-1] > act_dim:
                 cand = cand[:, :act_dim]
+            cont_dim = act_dim - self.cfg.model.discrete_dim
+            if self.cfg.model.plan_clip_actions and cont_dim > 0:
+                # Replay and the environment store applied actions clipped to
+                # [-1, 1]. Score that same action, otherwise the planner can
+                # pick an action the model has never seen and the environment
+                # silently changes it.
+                cand = cand.clone()
+                cand[:, :cont_dim] = cand[:, :cont_dim].clamp(-1.0, 1.0)
 
             h_b = h.expand(cand.shape[0], -1)
             z_b = z.expand(cand.shape[0], -1)
@@ -369,6 +377,43 @@ class Soul:
                 values = self.model.value_head(h_next, pred_state, goal_batch)
                 scores = scores + (value_weight * float(self.cfg.train.gamma)
                                    * values)
+            horizon = int(self.cfg.model.plan_horizon)
+            if (self.cfg.model.plan_rollout and horizon > 1
+                    and cand.shape[0] > 1):
+                # Extend only the best one-step candidates: a full H-step
+                # rollout for every sample is H times the cost for little
+                # gain when the one-step score already ranks most of them.
+                k = min(int(self.cfg.model.plan_elite), cand.shape[0])
+                top = torch.topk(scores, k).indices
+                gamma = float(self.cfg.train.gamma)
+                h_roll = h_next[top]
+                z_roll = pred_state[top]
+                goal_roll = g.expand(k, -1)
+                roll = (self.model.reward_head(h_roll, z_roll)
+                        - 0.05 * cand[top].square().mean(-1))
+                discount = gamma
+                for _ in range(horizon - 1):
+                    mean_r, logstd_r, logits_r = self.model.policy_head(
+                        h_roll, z_roll, goal_roll)
+                    a_roll = self.model.policy_head.sample(
+                        mean_r, logstd_r, logits_r, deterministic=True)
+                    if cont_dim > 0:
+                        a_roll = a_roll.clone()
+                        a_roll[:, :cont_dim] = a_roll[:, :cont_dim].clamp(
+                            -1.0, 1.0)
+                    h_roll, _, _ = self.model.dynamics.step(h_roll, z_roll,
+                                                            a_roll)
+                    z_roll = z_roll + self.model.action_effect_head(
+                        h_roll, z_roll, a_roll)
+                    roll = roll + discount * (
+                        self.model.reward_head(h_roll, z_roll)
+                        - 0.05 * a_roll.square().mean(-1))
+                    discount = discount * gamma
+                if value_weight > 0.0:
+                    roll = roll + value_weight * discount * (
+                        self.model.value_head(h_roll, z_roll, goal_roll))
+                scores = scores.clone()
+                scores[top] = roll
             penalty = float(self.cfg.model.action_repeat_penalty)
             recent = self._cur_ep.actions[-20:] or self._recent_actions[-20:]
             if exhaustive and penalty > 0.0 and recent:
