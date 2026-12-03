@@ -39,3 +39,15 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
   untouched Confirm split and uses explicit bounded runtime budgets.
 - Full regression validation reached 104 passing tests; these checks do not
   establish model quality, promotion, or adaptive-compute evidence.
+
+# 2026-12-03 — Optional value-bootstrap planner term
+
+- `ModelConfig.plan_value_weight` (default `0.0`) adds
+  `w * gamma * V(s')` from the existing value head to planner scoring.
+  Default-off keeps the historical one-step planner byte-identical.
+- Seeded paired Pendulum confirmation with a saved checkpoint: planner `w=0`
+  mean -308.08 vs `w=1` mean -181.89 over 20 fresh seed-paired holdout
+  episodes, paired mean +126.18, bootstrap 95% lower +70.97. An earlier
+  30-seed exploratory run showed the same sign (+19.06, lower +13.63).
+  Planner-only, frozen policy; details and limits in
+  `docs/PLAN_VALUE_RESULTS.md`. No training or MiniCraft claim.

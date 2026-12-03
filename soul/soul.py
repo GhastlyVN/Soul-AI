@@ -360,6 +360,15 @@ class Soul:
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
             scores = (self.model.reward_head(h_next, pred_state)
                       - 0.05 * cand.square().mean(-1))
+            value_weight = float(self.cfg.model.plan_value_weight)
+            if value_weight > 0.0:
+                # Add the learned continuation value so the planner can prefer
+                # an action whose immediate reward is lower but whose next
+                # state is better long-horizon. Default-off keeps old behavior.
+                goal_batch = g.expand(cand.shape[0], -1)
+                values = self.model.value_head(h_next, pred_state, goal_batch)
+                scores = scores + (value_weight * float(self.cfg.train.gamma)
+                                   * values)
             penalty = float(self.cfg.model.action_repeat_penalty)
             recent = self._cur_ep.actions[-20:] or self._recent_actions[-20:]
             if exhaustive and penalty > 0.0 and recent:
