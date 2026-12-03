@@ -71,6 +71,10 @@ class ModelConfig:
     # Break planner ties toward actions rarely used in the current episode.
     # Only applied when every discrete action is scored (exhaustive planning).
     action_repeat_penalty: float = 0.3
+    # Trong so cua value head trong diem so lap ke hoach. 0.0 giu nguyen
+    # planner cu (chi thuong truoc mat); > 0 them gamma * V(s') de uoc
+    # luong hau qua dai han thay vi chi mot buoc.
+    plan_value_weight: float = 0.0
 
     def __post_init__(self):
         for name, value in (('action_dim', self.action_dim),
@@ -111,6 +115,12 @@ class ModelConfig:
                 or self.action_repeat_penalty < 0):
             raise ValueError(
                 'action_repeat_penalty must be a non-negative finite number')
+        if (isinstance(self.plan_value_weight, bool)
+                or not isinstance(self.plan_value_weight, (int, float))
+                or not math.isfinite(self.plan_value_weight)
+                or self.plan_value_weight < 0):
+            raise ValueError(
+                'plan_value_weight must be a non-negative finite number')
 
 
 @dataclass

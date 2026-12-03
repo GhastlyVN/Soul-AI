@@ -1559,3 +1559,55 @@ class RewardSampleWeightTests(unittest.TestCase):
             torch.tensor([[1.0, 5.0, 5.0, 1.0]]) / 3.0,
             rtol=1e-6, atol=1e-6)
         self.assertAlmostEqual(float(weights.mean()), 1.0, places=6)
+
+
+class PlanValueBootstrapTests(unittest.TestCase):
+    def _make_soul(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 2
+        cfg.model.plan_samples = 4
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        return Soul(cfg)
+
+    def test_plan_value_weight_is_validated(self):
+        self.assertEqual(ModelConfig().plan_value_weight, 0.0)
+        for value in (-0.1, float('nan'), float('inf'), True):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, 'plan_value_weight'):
+                    ModelConfig(plan_value_weight=value)
+
+    def test_zero_weight_does_not_call_the_value_head(self):
+        soul = self._make_soul()
+        calls = []
+        original = soul.model.value_head.forward
+
+        def spy(*args, **kwargs):
+            calls.append(1)
+            return original(*args, **kwargs)
+
+        soul.model.value_head.forward = spy
+        soul.plan_action({'x': 0.0}, n_samples=4)
+
+        self.assertEqual(calls, [])
+
+    def test_positive_weight_adds_value_to_planning(self):
+        soul = self._make_soul()
+        soul.cfg.model.plan_value_weight = 1.0
+        calls = []
+        original = soul.model.value_head.forward
+
+        def spy(*args, **kwargs):
+            calls.append(1)
+            return original(*args, **kwargs)
+
+        soul.model.value_head.forward = spy
+        action = soul.plan_action({'x': 0.0}, n_samples=4)
+
+        self.assertGreater(len(calls), 0)
+        self.assertEqual(action.shape, (1,))
+        self.assertTrue(np.all(np.isfinite(action)))
