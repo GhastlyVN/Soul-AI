@@ -45,8 +45,9 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
 - `ModelConfig.plan_value_weight` (default `0.0`) adds
   `w * gamma * V(s')` from the existing value head to planner scoring.
   Default-off keeps the historical one-step planner byte-identical.
-- Paired Pendulum experiment with a frozen checkpoint: planner `w=0` mean
-  -50.25 vs `w=1` mean -31.19 over 30 seed-paired holdout episodes,
-  paired mean +19.06, bootstrap 95% lower +13.63. This is an exploratory
-  planner-only result; the seeded confirmation and its limits are recorded in
+- Seeded paired Pendulum confirmation with a saved checkpoint: planner `w=0`
+  mean -308.08 vs `w=1` mean -181.89 over 20 fresh seed-paired holdout
+  episodes, paired mean +126.18, bootstrap 95% lower +70.97. An earlier
+  30-seed exploratory run showed the same sign (+19.06, lower +13.63).
+  Planner-only, frozen policy; details and limits in
   `docs/PLAN_VALUE_RESULTS.md`. No training or MiniCraft claim.
