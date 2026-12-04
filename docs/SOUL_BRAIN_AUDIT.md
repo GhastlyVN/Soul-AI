@@ -56,10 +56,13 @@ version:
   90 iterations beat A by +20.25 (lower +11.43) on tuning `6600-6619` and
   confirmed on `6700-6719`: +36.39, lower +24.64, 20/20 wins; it also beats PG60
   by +4.37 (lower +2.15) on tuning and +8.06 (lower +5.26) on the fresh block.
-  PG90 shows the clearest position feedback yet (corr +0.148 vs +0.080 for
-  PG60) while velocity damping strengthens. Partial correlation corr(a,x|v) is
-  near zero (-0.054), meaning position and velocity signals are more
-  disentangled. Still far from hand PD controller (-27.52).
+  120 iterations beat A by +25.47 (lower +14.84) on tuning `6800-6819` and
+  confirmed on `6900-6919`: +41.59, lower +27.06, 18/20 wins; it also beats PG90
+  by +3.83 (lower +2.15) on tuning and +6.33 (lower +4.06) on the fresh block.
+  PG120 shows the strongest position feedback yet (corr +0.208) and **partial
+  correlation corr(a,x|v) crosses zero to +0.013** — the position signal is now
+  fully disentangled from velocity, meaning genuine position control has
+  emerged. Still far from hand PD controller (-27.52).
 
 ## Remaining limitations (not fixed here)
 

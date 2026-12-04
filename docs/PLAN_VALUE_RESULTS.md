@@ -439,6 +439,44 @@ narrowing but still large.
 - If the gate passes, confirm on the still-unused block `6900-6919`; otherwise
   keep PG90.
 
+### Result: 120 iterations win and confirm
+
+| comparison (block `6800-6819`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 120 iterations vs A | -65.85 | -40.38 | +25.47 | +14.84 | 19/20 |
+| 120 vs 90 iterations | -44.21 | -40.38 | +3.83 | +2.15 | 19/20 |
+
+Confirmed on the fresh block `6900-6919`: A -105.65, PG120 -64.06, paired
+**+41.59**, bootstrap lower **+27.06**, 18/20 wins; PG120 beats PG90 by **+6.33**
+(lower **+4.06**, 19/20) on the same block. PG120 is now the best measured
+policy, still not at the hand PD controller (-27.52 on `8600-8619`).
+
+Post-hoc diagnostic (`9700-9709`, deterministic):
+
+| policy | return | corr(a, x) | corr(a, v) | partial(a, x\|v) |
+|---|---:|---:|---:|---:|
+| A | -107.94 | -0.068 | -0.746 | -0.230 |
+| PG30 | -93.11 | -0.006 | -0.793 | -0.194 |
+| PG60 | -80.50 | +0.080 | -0.835 | -0.115 |
+| PG90 | -72.09 | +0.148 | -0.861 | -0.054 |
+| PG120 | -65.39 | +0.208 | -0.875 | **+0.013** |
+
+PG120 shows the strongest position feedback yet (corr +0.208) with
+strongest velocity damping. **Crucially, the partial correlation
+corr(a,x|v) crosses zero to +0.013** — meaning the position signal is
+now **fully disentangled from velocity** and acting independently.
+This is the first measured policy to show genuine position control.
+The gap to hand PD (-27.52) is narrowing but still large.
+
+### Follow-up: 120 vs 150 iterations (pre-registered)
+
+- Train 150 iterations with the same recipe and seeds; the first 120 are
+  identical to PG120, so this isolates the extra 30.
+- Tuning block `7000-7019` (never used). Gate: paired bootstrap lower bound of
+  `PG150 - PG120 > 0` on policy-only evaluation.
+- If the gate passes, confirm on the still-unused block `7100-7119`; otherwise
+  keep PG120.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does

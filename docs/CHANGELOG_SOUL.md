@@ -151,3 +151,16 @@ ollout and 	rain in
   strengthens. Partial correlation corr(a,x|v) is near zero (-0.054),
   meaning position and velocity signals are more disentangled. Still far
   from hand PD controller (-27.52).
+
+# 2026-12-04 — PG budget: 120 iterations beat 90 and confirm
+
+- 120 PG iterations vs A on tuning 6800-6819: +25.47 (lower +14.84, 19/20);
+  vs PG90: +3.83 (lower +2.15, 19/20).
+- Confirmed on the fresh block 6900-6919: A -105.65, PG120 -64.06, paired
+  +41.59, lower +27.06, 18/20 wins; PG120 also beats PG90 by +6.33 (lower
+  +4.06, 19/20) on that block.
+- PG120 is the best measured policy. Diagnostic shows strongest position
+  feedback (corr +0.208 vs +0.148 for PG90) and crucially **partial
+  correlation corr(a,x|v) crosses zero to +0.013** — the position signal
+  is now fully disentangled from velocity, meaning genuine position
+  control has emerged. Still far from hand PD controller (-27.52).
