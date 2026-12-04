@@ -53,9 +53,13 @@ version:
   60 iterations beat A by +23.57 (lower +15.14) on tuning `6400-6419` and
   confirmed on `6500-6519`: +8.96, lower +4.77, 19/20 wins; it also beats PG30
   by +10.60 (lower +6.69) on tuning and +3.77 (lower +1.82) on the fresh block.
-  PG60 finally learns a small positive position feedback (corr +0.080 vs -0.006
-  for PG30) while strengthening velocity damping. Still far from hand PD
-  controller (-27.52).
+  90 iterations beat A by +20.25 (lower +11.43) on tuning `6600-6619` and
+  confirmed on `6700-6719`: +36.39, lower +24.64, 20/20 wins; it also beats PG60
+  by +4.37 (lower +2.15) on tuning and +8.06 (lower +5.26) on the fresh block.
+  PG90 shows the clearest position feedback yet (corr +0.148 vs +0.080 for
+  PG60) while velocity damping strengthens. Partial correlation corr(a,x|v) is
+  near zero (-0.054), meaning position and velocity signals are more
+  disentangled. Still far from hand PD controller (-27.52).
 
 ## Remaining limitations (not fixed here)
 

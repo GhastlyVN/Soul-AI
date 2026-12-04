@@ -403,6 +403,42 @@ is beginning to emerge from the velocity coupling. The gap to hand PD
 - If the gate passes, confirm on the still-unused block `6700-6719`; otherwise
   keep PG60.
 
+### Result: 90 iterations win and confirm
+
+| comparison (block `6600-6619`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 90 iterations vs A | -59.80 | -39.55 | +20.25 | +11.43 | 20/20 |
+| 90 vs 60 iterations | -43.92 | -39.55 | +4.37 | +2.15 | 17/20 |
+
+Confirmed on the fresh block `6700-6719`: A -108.11, PG90 -71.73, paired
+**+36.39**, bootstrap lower **+24.64**, 20/20 wins; PG90 beats PG60 by **+8.06**
+(lower **+5.26**, 19/20) on the same block. PG90 is now the best measured
+policy, still not at the hand PD controller (-27.52 on `8600-8619`).
+
+Post-hoc diagnostic (`9700-9709`, deterministic):
+
+| policy | return | corr(a, x) | corr(a, v) | partial(a, x\|v) |
+|---|---:|---:|---:|---:|
+| A | -107.94 | -0.068 | -0.746 | -0.230 |
+| PG30 | -93.11 | -0.006 | -0.793 | -0.194 |
+| PG60 | -80.50 | +0.080 | -0.835 | -0.115 |
+| PG90 | -72.09 | +0.148 | -0.861 | -0.054 |
+
+PG90 shows the clearest position feedback yet (corr +0.148), while
+maintaining strong velocity damping. The partial correlation controlling
+for velocity is nearly zero (-0.054), meaning position and velocity
+signals are now more disentangled. The gap to hand PD (-27.52) is
+narrowing but still large.
+
+### Follow-up: 90 vs 120 iterations (pre-registered)
+
+- Train 120 iterations with the same recipe and seeds; the first 90 are
+  identical to PG90, so this isolates the extra 30.
+- Tuning block `6800-6819` (never used). Gate: paired bootstrap lower bound of
+  `PG120 - PG90 > 0` on policy-only evaluation.
+- If the gate passes, confirm on the still-unused block `6900-6919`; otherwise
+  keep PG90.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does

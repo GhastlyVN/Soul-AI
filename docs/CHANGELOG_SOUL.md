@@ -138,3 +138,16 @@ ollout and 	rain in
 - PG60 is the best measured policy. Diagnostic shows it finally learns a
   small positive position feedback (corr +0.080 vs -0.006 for PG30) while
   strengthening velocity damping. Still far from hand PD controller (-27.52).
+
+# 2026-12-04 — PG budget: 90 iterations beat 60 and confirm
+
+- 90 PG iterations vs A on tuning 6600-6619: +20.25 (lower +11.43, 20/20);
+  vs PG60: +4.37 (lower +2.15, 17/20).
+- Confirmed on the fresh block 6700-6719: A -108.11, PG90 -71.73, paired
+  +36.39, lower +24.64, 20/20 wins; PG90 also beats PG60 by +8.06 (lower
+  +5.26, 19/20) on that block.
+- PG90 is the best measured policy. Diagnostic shows strongest position
+  feedback yet (corr +0.148 vs +0.080 for PG60) while velocity damping
+  strengthens. Partial correlation corr(a,x|v) is near zero (-0.054),
+  meaning position and velocity signals are more disentangled. Still far
+  from hand PD controller (-27.52).
