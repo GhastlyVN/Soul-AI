@@ -44,10 +44,14 @@ version:
   **not settled**; see the caveat in `docs/PLAN_VALUE_RESULTS.md`. Rollout
   (h=2,3) does not help. See `docs/PLAN_VALUE_RESULTS.md` for full numbers.
 - Policy-gradient fine-tuning on the real demo reward beats the distilled
-  policy by a small, consistent margin: tuning `9300-9319` +4.06 (lower +2.74),
-  fresh `9500-9519` +2.78 (lower +1.49), 18/20 wins both times. It still learns
-  no position feedback (corr with position -0.04 vs -0.07 before), so the gain
-  is damping refinement, not control.
+  policy by a small, consistent margin, and more iterations help: 5 seeded
+  iterations +1.81 (lower +1.30), 15 iterations +5.88 (lower +3.92) on tuning
+  `6000-6019`; 15 beat 5 by +4.07 (lower +2.60). PG15 confirmed on the fresh
+  block `6100-6119`: +5.40, lower +3.66, 20/20 wins. 30 iterations beat A by
+  +13.16 (lower +9.43) on tuning `6200-6219` and confirmed on `6300-6319`:
+  +12.76, lower +8.31, 20/20 wins; it also beats PG15 by +6.66 (lower +4.24).
+  It still learns almost no position feedback (corr with position -0.04 vs
+  -0.07 before), so the gain is damping refinement, not control.
 
 ## Remaining limitations (not fixed here)
 

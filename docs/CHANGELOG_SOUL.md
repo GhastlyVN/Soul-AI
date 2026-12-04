@@ -102,3 +102,28 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
 - scripts/experiment_plan_distill.py gained --compare-checkpoint,
   --init-checkpoint, --dagger-episodes/--dagger-seed-offset, and
   --policy-only; --train-seed makes PG training repeatable.
+
+# 2026-12-04 — PG budget: 15 iterations confirmed; 5 vs 15 measured
+
+- Seeded REINFORCE rerun (5 iterations) on tuning 6000-6019: +1.81 over A
+  (lower +1.30, 20/20).
+- 15 iterations on the same block: +5.88 (lower +3.92, 20/20). 15 beats 5 by
+  +4.07 (lower +2.60, 20/20).
+- 15 iterations confirmed on the fresh block 6100-6119: A -79.22, PG15
+  -73.82, paired +5.40, lower +3.66, 20/20 wins. This is the best measured
+  policy; it remains far from the hand PD controller.
+- Added fast self-checks for 
+ollout and 	rain in
+  	ests/test_regressions.py (finite returns, policy parameters move).
+- soul/plan.py check_filter now feeds the environment-applied action back
+  into the recurrence, matching every other evaluator.
+
+# 2026-12-04 — PG budget: 30 iterations beat 15 and confirm
+
+- 30 PG iterations vs A on tuning 6200-6219: +13.16 (lower +9.43, 20/20);
+  vs PG15: +6.66 (lower +4.65, 20/20).
+- Confirmed on the fresh block 6300-6319: A -91.28, PG30 -78.52, paired
+  +12.76, lower +8.31, 20/20 wins; PG30 also beats PG15 by +6.66 (lower
+  +4.24) on that block.
+- PG30 is the best measured policy. It is still far from the hand PD
+  controller (-27.52 on 8600-8619).

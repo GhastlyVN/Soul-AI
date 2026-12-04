@@ -347,6 +347,27 @@ exactly (same `train-seed`, same data), so the seeded pipeline is repeatable.
 - If the gate passes, confirm on the still-unused block `6300-6319`; otherwise
   keep PG15.
 
+### Result: 30 iterations win and confirm
+
+| comparison (block `6200-6219`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 30 iterations vs A | -92.94 | -79.79 | +13.16 | +9.43 | 20/20 |
+| 30 vs 15 iterations | -86.45 | -79.79 | +6.66 | +4.65 | 20/20 |
+
+Confirmed on the fresh block `6300-6319`: A -91.28, PG30 -78.52, paired
+**+12.76**, bootstrap lower **+8.31**, 20/20 wins; PG30 beats PG15 by **+6.66**
+(lower **+4.24**, 20/20) on the same block. PG30 is now the best measured
+policy, but still far from the hand PD controller (-27.52 on `8600-8619`).
+
+### Follow-up: 30 vs 60 iterations (pre-registered)
+
+- Train 60 iterations with the same recipe and seeds; the first 30 are
+  identical to PG30, so this isolates the extra 30.
+- Tuning block `6400-6419` (never used). Gate: paired bootstrap lower bound of
+  `PG60 - PG30 > 0` on policy-only evaluation.
+- If the gate passes, confirm on the still-unused block `6500-6519`; otherwise
+  keep PG30.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
