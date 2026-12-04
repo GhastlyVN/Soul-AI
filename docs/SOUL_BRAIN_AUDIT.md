@@ -43,6 +43,11 @@ version:
   the value term" result used raw-action feedback for the noclip arms and is
   **not settled**; see the caveat in `docs/PLAN_VALUE_RESULTS.md`. Rollout
   (h=2,3) does not help. See `docs/PLAN_VALUE_RESULTS.md` for full numbers.
+- Policy-gradient fine-tuning on the real demo reward beats the distilled
+  policy by a small, consistent margin: tuning `9300-9319` +4.06 (lower +2.74),
+  fresh `9500-9519` +2.78 (lower +1.49), 18/20 wins both times. It still learns
+  no position feedback (corr with position -0.04 vs -0.07 before), so the gain
+  is damping refinement, not control.
 
 ## Remaining limitations (not fixed here)
 
@@ -91,4 +96,7 @@ version:
    not degrade the world model or the value head. Offline distillation is
    already measured; online is not.
 4. Give the distilled policy position feedback: a longer-horizon target or a
-   better value head. The diagnostic shows it learned damping only.
+   better value head. The diagnostic shows it learned damping only. REINFORCE
+   fine-tuning was tried and adds a small return gain but still no position
+   feedback, so the next attempt should target the value baseline or the
+   training signal, not more imitation.

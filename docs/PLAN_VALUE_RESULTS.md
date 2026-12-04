@@ -283,6 +283,46 @@ Protocol fixed before the run:
   lower bound of `PG - A > 0`, policy-only evaluation.
 - If the gate passes, confirm on the still-unused block `9500-9519`.
 
+### Result: PG beats A on both blocks, by a small margin
+
+| block | base (A) | PG | paired | bootstrap lower | wins |
+|---|---:|---:|---:|---:|---:|
+| tuning `9300-9319` | -117.91 | -113.85 | +4.06 | +2.74 | 18/20 |
+| fresh `9500-9519` | -86.75 | -83.97 | +2.78 | +1.49 | 18/20 |
+
+The saved tuning checkpoint (not retrained) was evaluated on the fresh block,
+so this confirms the exact policy that passed the gate. The effect is real but
+**small** (about +3 return on an ~-85 baseline) and far below the hand PD
+controller (-27.52 on `8600-8619`).
+
+Post-hoc diagnostic (`9700-9709`, deterministic) shows why it is small:
+
+| policy | return | corr(a, x) | corr(a, v) |
+|---|---:|---:|---:|
+| A | -107.94 | -0.068 | -0.746 |
+| PG | -105.04 | -0.038 | -0.765 |
+
+PG slightly strengthens velocity damping but still adds essentially **no
+position feedback**. Nothing here shows position control being learned.
+
+Reproducibility caveat: the tuning run above sampled actions before
+`--train-seed` was added, so that training draw is not reproducible; the saved
+checkpoint is what was confirmed. `--train-seed` now seeds `torch` before
+training, so future runs are repeatable.
+
+### Follow-up: 5 vs 15 PG iterations (pre-registered)
+
+The 5-iteration run passed its gate, but the effect is small. Fixed recipe:
+same init (A), same `lr=1e-4`, `gamma=0.99`, 24 episodes of 200 steps per
+iteration, `train-seed=0`. Two arms: 5 iterations (repeatable rerun) and 15.
+
+- Tuning block `6000-6019`, never used by any earlier experiment.
+- Each arm is compared with A on that block; an arm is eligible only if its
+  paired bootstrap lower bound vs A is `> 0`.
+- Between eligible arms, the higher paired lower bound wins.
+- The winner is then confirmed on the still-unused block `6100-6119` with the
+  same gate. If neither arm beats A, keep the current best and record it.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
@@ -294,6 +334,13 @@ Protocol fixed before the run:
 - The distilled policy learns damping, not position control; see the diagnostic
   above. The effect may not transfer to tasks where reward depends on position
   rather than on not diverging.
+- Policy-gradient fine-tuning beats A on both a tuning and a fresh block, but by
+  a small margin (+2.78, lower +1.49 on the fresh block) and without adding
+  position feedback. It is measured on one checkpoint and one task.
+- The PG script freezes the value head as the baseline. A badly calibrated value
+  head biases the advantage; training it is not measured.
+- The PG tuning draw predates `--train-seed`; only the saved checkpoint was
+  confirmed on the fresh block.
 - The earlier "clip hurts with the value term" ablation used raw-action
   feedback for the noclip arms, so that conclusion is **not settled**. Under
   corrected feedback on seeds `8600-8619`, `w=2` clipped (-118.74) beat `w=2`

@@ -85,3 +85,20 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
   `soul_ckpt.pt`) and exits with a clear message when the file is missing.
 - Added a regression test that saves a checkpoint, reloads it through
   `build_soul`, and compares parameters.
+
+# 2026-12-04 — Policy-gradient fine-tuning; negative distillation ablations
+
+- Offline distillation recipe A stays: a larger budget (6000 states, 6
+  refreshes, 24 candidates) did not beat A on tuning 8900-8919 (paired
+  -8.89, lower -18.30, 8/20 wins).
+- DAgger-style relabelling of A's own visited states made it worse (paired
+  -15.63, lower -18.24, 0/20 wins). The planner is a weaker actor than A on
+  this checkpoint, so more imitation has nothing to teach.
+- scripts/experiment_policy_gradient.py: REINFORCE on the real demo reward,
+  policy head only, frozen value head as baseline. Tuning 9300-9319:
+  +4.06 (lower +2.74, 18/20). Fresh 9500-9519: +2.78 (lower +1.49, 18/20).
+  The gain is small and the policy still has almost no position feedback
+  (corr with position -0.04).
+- scripts/experiment_plan_distill.py gained --compare-checkpoint,
+  --init-checkpoint, --dagger-episodes/--dagger-seed-offset, and
+  --policy-only; --train-seed makes PG training repeatable.

@@ -76,6 +76,7 @@ def rollout(soul, seed, steps=200, gamma=0.99):
 
 
 def train(soul, args):
+    torch.manual_seed(args.train_seed)
     policy_params = list(soul.model.policy_head.parameters())
     opt = torch.optim.Adam(policy_params, lr=args.lr)
     soul.model.value_head.eval()
@@ -141,7 +142,10 @@ def main():
     ap.add_argument('--gamma', type=float, default=0.99)
     ap.add_argument('--lr', type=float, default=1e-4)
     ap.add_argument('--train-seed-offset', type=int, default=10000)
+    ap.add_argument('--train-seed', type=int, default=0)
     ap.add_argument('--save', default='')
+    ap.add_argument('--variant-checkpoint', default='',
+                    help='evaluate this saved policy instead of training')
     ap.add_argument('--out', default='')
     args = ap.parse_args()
 
@@ -151,13 +155,18 @@ def main():
     base = load_soul(args.checkpoint)
     base_rewards = evaluate_policy(base, seeds)
 
-    soul = load_soul(args.checkpoint)
-    history = train(soul, args)
-    if args.save:
-        path = Path(args.save)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        soul.save(str(path))
-        print(f'[pg] saved {path}', flush=True)
+    if args.variant_checkpoint:
+        soul = load_soul(args.variant_checkpoint)
+        history = []
+        print(f'[pg] evaluating {args.variant_checkpoint}', flush=True)
+    else:
+        soul = load_soul(args.checkpoint)
+        history = train(soul, args)
+        if args.save:
+            path = Path(args.save)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            soul.save(str(path))
+            print(f'[pg] saved {path}', flush=True)
     variant_rewards = evaluate_policy(soul, seeds)
 
     result = summarize(base_rewards, variant_rewards)
@@ -170,6 +179,8 @@ def main():
                'episodes': args.episodes,
                'lr': args.lr,
                'gamma': args.gamma,
+               'train_seed': args.train_seed,
+               'variant_checkpoint': args.variant_checkpoint,
                'train_seed_offset': args.train_seed_offset,
                'loss_history': history,
                'base_rewards': result['base_rewards'],
