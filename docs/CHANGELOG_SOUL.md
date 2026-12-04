@@ -77,3 +77,11 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
 - Evaluation helpers gained `use_applied` (`evaluate_planner`) and the demo
   gained `--plan`; both let an evaluation feed back the action the environment
   actually applied instead of the raw policy output.
+
+# 2026-12-04 — Demo eval-only loads the saved brain
+
+- `python -m soul.demo --eval-only` used to construct a fresh untrained
+  `Soul` and evaluate random weights. It now loads `--checkpoint` (default
+  `soul_ckpt.pt`) and exits with a clear message when the file is missing.
+- Added a regression test that saves a checkpoint, reloads it through
+  `build_soul`, and compares parameters.

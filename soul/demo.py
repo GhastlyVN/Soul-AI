@@ -108,6 +108,17 @@ class PendulumEnv:
         return np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
 
 
+def build_soul(cfg: Config, eval_only: bool = False, checkpoint: str = '') -> Soul:
+    """Create a Soul; `eval_only` loads the saved brain instead of a fresh one."""
+    soul = Soul(cfg)
+    if eval_only:
+        path = Path(checkpoint)
+        if not path.is_file():
+            raise SystemExit(f'--eval-only needs an existing checkpoint: {path}')
+        soul.load(str(path), trusted=True)
+    return soul
+
+
 def run_episode(soul: Soul, env: PendulumEnv, rng, train: bool = True,
                 use_planner: bool = False) -> Dict[str, float]:
     """Chay mot episode, tra ve tong thuong moi truong va loss trung binh.
@@ -192,7 +203,7 @@ def main():
     cfg.train.w_value = 0.5
     cfg.device = 'cpu'
 
-    soul = Soul(cfg)
+    soul = build_soul(cfg, args.eval_only, args.checkpoint)
     env = PendulumEnv()
 
     print(f"Soul demo — {soul.model.num_parameters():,} tham so")
