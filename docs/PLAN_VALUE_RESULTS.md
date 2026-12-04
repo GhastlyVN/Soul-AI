@@ -39,8 +39,8 @@ exploratory only. It is consistent with Run 2 but is not the gate evidence.
 ## Run 2 (seeded confirmation — merge gate)
 
 - Train seed 1, 60 episodes; `torch.manual_seed(1)` set before model creation.
-- Training reward, last 20: **-174.25**. Policy here is weaker than Run 1
-  because it trained for fewer episodes; it is not a training-quality claim.
+- Training reward, last 20: **-174.25**. This policy is weaker than Run 1's
+  (fewer episodes and a different seed); it is not a training-quality claim.
 - Checkpoint saved as `results/plan_value_seed1.pt` (git-ignored, 52 MB).
 - Holdout seeds 8100-8119 (20 episodes), never used for tuning.
 - Planner `w=0`: mean **-308.08**; planner `w=1`: mean **-181.89**.
@@ -52,12 +52,174 @@ exploratory only. It is consistent with Run 2 but is not the gate evidence.
 
 This run passes the pre-registered paired-holdout gate for the mechanism.
 
+Post-hoc diagnostic (not a pre-registered claim): the gain is concentrated on
+bad episodes. The 7 seeds whose `w=0` return was below -300 improved by
+**+259.4** on average; the other 13 improved by **+54.5**. Correlation between
+the baseline return and the paired gain is **-0.98**, consistent with the value
+term mainly preventing divergent trajectories rather than fine-tuning already
+good ones. A checkpoint with a better baseline (Run 1) shows the same sign but a
+smaller gain.
+
+## Weight sweep and fresh confirmation (`w=2`)
+
+The `w=1` result above is the gate for the mechanism. A separate sweep asked
+whether `w=1` is a reasonable value. Tuning seeds were fresh at the time:
+`8300-8319` (20 episodes), same frozen checkpoint and same per-seed candidate
+noise for every weight.
+
+| planner | mean | median | paired mean vs `w=0` | bootstrap 95% lower | wins |
+|---|---:|---:|---:|---:|---:|
+| `w=0` | -168.62 | -93.22 | - | - | - |
+| `w=0.5` | -147.32 | -85.02 | +21.30 | +2.27 | 13/20 |
+| `w=1` | -122.49 | -74.33 | +46.13 | +16.32 | 14/20 |
+| `w=2` | **-116.34** | **-70.72** | **+52.28** | **+22.45** | **15/20** |
+| `w=4` | -121.04 | -76.09 | +47.58 | +21.01 | 13/20 |
+
+The pre-registered selection rule (highest paired mean) picks `w=2`. It was then
+evaluated on fresh holdout seeds `9100-9119`, never used before:
+
+- `w=0`: mean **-95.61**; `w=2`: mean **-67.67**.
+- Paired mean **+27.93**, bootstrap 95% CI **[+10.29, ...]**, 12/20 wins.
+
+The fresh confirmation is positive but smaller than the tuning estimate, as
+expected from selection on the same seeds. `w=1`, `w=2` and `w=4` are close on
+tuning (46-52 mean gain); this run does **not** show that `w=2` is universally
+better than `w=1`, only that the value term is positive and robust across
+`w ∈ [0.5, 4]` on this checkpoint.
+
+### Second fresh confirmation (`w=2`, holdout `9200-9219`)
+
+A second independent holdout block was run after the clip/rollout ablations:
+
+- `w=0`: mean **-230.23**; `w=2`: mean **-158.63**.
+- Paired mean **+71.60**, bootstrap 95% CI **[+44.32, ...]**, 17/20 wins.
+
+This confirms the effect is highly reproducible across independent seed blocks.
+
+## Clip and rollout ablation (tuning seeds `8400-8419` and `8500-8519`)
+
+The following measures the two planner fixes independently on fresh tuning seeds.
+All arms use the same value weight per comparison and share candidate noise per seed.
+
+### Value term at `w=2` (tuning `8400-8419`)
+
+| variant | mean | paired mean vs `w0_noclip` | bootstrap 95% lower | wins vs `w2_noclip` |
+|---|---:|---:|---:|---:|
+| `w0_noclip` (baseline) | -196.01 | — | — | 3/20 |
+| `w2_noclip` (value, no clip) | **-122.35** | **+73.66** | **+34.62** | — |
+| `w2_clip` (value + clip) | -133.70 | +62.31 | +21.79 | 7/20 |
+| `w2_clip_r2` (value + clip, h=2) | -136.34 | +59.67 | +21.02 | 5/20 |
+| `w2_clip_r3` (value + clip, h=3) | -136.04 | +59.98 | +20.82 | 5/20 |
+
+### Clip effect at baseline `w=0` and value `w=1,2` (tuning `8500-8519`)
+
+| variant | mean | paired mean vs `w0_noclip` | bootstrap 95% lower | wins vs `w2_noclip` |
+|---|---:|---:|---:|---:|
+| `w0_noclip` | -205.89 | — | — | 1/20 |
+| `w0_clip` | **-184.34** | **+21.55** | **+9.16** | 4/20 |
+| `w1_noclip` | -133.95 | +71.94 | +47.92 | 1/20 |
+| `w2_noclip` | **-114.12** | **+91.77** | **+62.65** | — |
+
+Key observations:
+- The value term is strongly positive: `w=2` gains +91.77 mean vs baseline,
+  bootstrap lower +62.65.
+- **Clip alone helps the baseline**: `w0_clip` beats `w0_noclip` by +21.55
+  (lower +9.16). This suggests clipping aligns the one-step planner with the
+  actions the environment actually applies.
+- **Clip hurts when combined with the value term**: in the first ablation block,
+  `w2_clip` is −11.36 mean vs `w2_noclip` (lower −27.40). The world model was
+  trained with the unclipped planner, so its predictions degrade when forced to
+  score clipped actions under the value-augmented scoring.
+- Multi-step rollout (`h=2, 3`) adds no benefit and slightly hurts on this
+  checkpoint.
+
+These ablations are measured on one checkpoint; they do not prove that clipping
+or rollout are universally good or bad. The default config keeps
+`plan_clip_actions=True` and `plan_rollout=False` as a safe starting point for
+new training runs.
+
+## Offline planner distillation (frozen checkpoint)
+
+The planner picks among policy samples but never taught the policy. This
+experiment asks the planner what it would do at 3000 replay states (best of 12
+candidates under the same score with `w=2`, clipped) and trains only the policy
+mean with masked MSE (3 target refreshes, 100 Adam steps each, `lr=1e-3`).
+World model, reward, value, and action-effect heads stay frozen.
+
+Protocol was fixed before the run: tuning seeds `8600-8619`, fresh holdout
+`9400-9419`, gate on the paired bootstrap 95% lower bound `> 0`. The
+bootstrap is the same recipe as above.
+
+### Tuning `8600-8619`
+
+| arm | base | distilled | paired mean | bootstrap lower | wins |
+|---|---:|---:|---:|---:|---:|
+| planner clip | -128.83 | -118.74 | +10.10 | -29.43 | 14/20 |
+| planner noclip | -131.50 | -163.39 | -31.89 | -135.07 | 16/20 |
+| **policy (no planner)** | **-249.32** | **-83.90** | **+165.42** | **+102.41** | **20/20** |
+
+### Fresh holdout `9400-9419`
+
+| arm | base | distilled | paired mean | bootstrap lower | wins |
+|---|---:|---:|---:|---:|---:|
+| planner clip | -127.95 | -118.14 | +9.81 | -25.58 | 15/20 |
+| planner noclip | -114.48 | -156.01 | -41.53 | -132.17 | 15/20 |
+| **policy (no planner)** | **-220.60** | **-83.07** | **+137.54** | **+78.69** | **19/20** |
+
+The policy arm reproduces on seeds never used for tuning: the improvement is
+**+137.54** with a bootstrap lower bound **+78.69**. The planner arms are not
+significant; offline distillation helps when the planner is removed, not when
+it is still active.
+
+### Post-hoc diagnostic (not a pre-registered claim)
+
+Rolling the two policies on seeds `9700-9709` with deterministic actions:
+
+| policy | return | mean action | sd | corr(a, x) | corr(a, v) |
+|---|---:|---:|---:|---:|---:|
+| base | -249.05 | +1.887 | 0.433 | +0.367 | -0.092 |
+| distilled | -107.94 | -0.352 | 0.253 | -0.068 | **-0.746** |
+
+The base policy is almost a constant saturated push to the right (positive
+correlation with `x`, the wrong sign for stabilisation), which is why it scores
+worse than taking no action. Distillation replaces it with **velocity damping**:
+strong negative correlation with velocity, correct sign. It still has almost no
+position feedback, so it is far from a real controller. Reference points on
+`8600-8619`: zero action **-180.37**, hand PD `u = -3x - 2v` **-27.52**. The
+distilled policy beats doing nothing but remains much worse than the two-line PD
+controller on this task; no general-intelligence claim is made.
+
+### Measurement correction
+
+The first tuning run fed the raw action back into the recurrence. The
+environment clips to `[-1, 1]`, so the base policy's recurrence saw actions the
+world model never saw while the distilled policy did not. After feeding the
+applied action back, the policy result is unchanged (+165.40 → +165.42), so the
+effect is not an artefact of that bug. The noclip planner arm did change
+(+3.56 → -31.89); historical noclip numbers that used raw feedback should be
+treated with that caveat. The biased file is kept as
+`results/plan_distill_tuning_rawfeedback.json`.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
   **not** measure training with `w > 0`, so it says nothing about whether
   enabling the term during learning helps or hurts.
-- One checkpoint per run; only `w = 1.0` was tested on Run 2.
+- Offline distillation is measured on one weak checkpoint and only at inference
+  time. Training a model with `plan_distill_weight > 0` is **not** measured;
+  the flag defaults to `0.0` until that A/B is possible.
+- The distilled policy learns damping, not position control; see the diagnostic
+  above. The effect may not transfer to tasks where reward depends on position
+  rather than on not diverging.
+- The earlier "clip hurts with the value term" ablation used raw-action
+  feedback for the noclip arms, so that conclusion is **not settled**. Under
+  corrected feedback on seeds `8600-8619`, `w=2` clipped (-118.74) beat `w=2`
+  noclip (-163.39), but that is not a paired clip ablation on the same seed
+  block. A corrected ablation was started on `9600-9619` and stopped because the
+  machine ran out of RAM; no completed result exists, so do not cite one.
+- One checkpoint. Run 2 tested `w = 1.0` on its gate seeds; the later sweep and
+  fresh block tested `w ∈ {0, 0.5, 1, 2, 4}` on the same checkpoint, so there is
+  no multi-checkpoint evidence.
 - MiniCraft and Phase 0/1 alpha results are untouched; no model-quality or
   promotion claim is made here.
 - The checkpoint is not committed, so reproducing Run 2 requires re-running

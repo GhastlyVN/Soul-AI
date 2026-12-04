@@ -375,7 +375,7 @@ class Episode:
     """Mot lan chay lien tuc, khong bi cat ngan."""
 
     __slots__ = ('values', 'masks', 'texts', 'actions', 'rewards', 'continues',
-                 'goals', 'length')
+                 'goals', 'planner_actions', 'length')
 
     def __init__(self):
         self.values: List[np.ndarray] = []
@@ -385,10 +385,11 @@ class Episode:
         self.rewards: List[float] = []
         self.continues: List[float] = []
         self.goals: List[np.ndarray] = []
+        self.planner_actions: List[Optional[np.ndarray]] = []
         self.length = 0
 
     def append(self, enc, action: np.ndarray, reward: float,
-               cont: float, goal: np.ndarray):
+               cont: float, goal: np.ndarray, planner_action: Optional[np.ndarray] = None):
         self.values.append(enc['values'])
         self.masks.append(enc['mask'])
         self.texts.append(enc['text'])
@@ -396,6 +397,7 @@ class Episode:
         self.rewards.append(reward)
         self.continues.append(cont)
         self.goals.append(goal)
+        self.planner_actions.append(planner_action)
         self.length += 1
 
     def __len__(self):
@@ -445,19 +447,24 @@ class ReplayBuffer:
 
         idx = rng.integers(0, len(cands), size=batch_size)
         seq = self.seq_len
+        act_dim = cands[0].actions[0].shape[0]
         out = {
             'values': np.zeros((batch_size, seq + 1, cands[0].values[0].shape[0]), np.float32),
             'masks': np.zeros((batch_size, seq + 1, cands[0].masks[0].shape[0]), np.float32),
             'texts': np.zeros((batch_size, seq + 1, cands[0].texts[0].shape[0]), np.float32),
-            'actions': np.zeros((batch_size, seq, cands[0].actions[0].shape[0]), np.float32),
+            'actions': np.zeros((batch_size, seq, act_dim), np.float32),
             'rewards': np.zeros((batch_size, seq), np.float32),
             'continues': np.zeros((batch_size, seq), np.float32),
             'goals': np.zeros((batch_size, seq, cands[0].goals[0].shape[0]), np.float32),
             'valid': np.ones((batch_size, seq), np.float32),
+            'planner_actions': np.zeros((batch_size, seq + 1, act_dim), np.float32),
+            'planner_valid': np.zeros((batch_size, seq + 1), np.float32),
         }
 
         for b, ci in enumerate(idx):
             ep = cands[ci]
+            # Old pickled episodes predate planner_actions; treat them as empty.
+            planner_actions = getattr(ep, 'planner_actions', None) or []
             # `high` = seq + 1 - 1 = seq, de duoc o_{t+1} o buoc cuoi.
             start = rng.integers(0, ep.length - need + 1)
             for t in range(seq):
@@ -469,6 +476,12 @@ class ReplayBuffer:
                 out['rewards'][b, t] = ep.rewards[s]
                 out['continues'][b, t] = ep.continues[s]
                 out['goals'][b, t] = ep.goals[s]
+                pa = planner_actions[s] if s < len(planner_actions) else None
+                if pa is not None:
+                    pa_arr = np.asarray(pa, dtype=np.float32).reshape(-1)
+                    n = min(pa_arr.size, act_dim)
+                    out['planner_actions'][b, t, :n] = pa_arr[:n]
+                    out['planner_valid'][b, t] = 1.0
                 # Buoc ngay sau khi ep ket thuc thi khong hop le — dau
                 # chuoi qua ranh gioi, khong giu bo nho sang ep sau.
                 out['valid'][b, t] = ep.continues[s]
@@ -476,4 +489,10 @@ class ReplayBuffer:
             out['values'][b, seq] = ep.values[s]
             out['masks'][b, seq] = ep.masks[s]
             out['texts'][b, seq] = ep.texts[s]
+            pa = planner_actions[s] if s < len(planner_actions) else None
+            if pa is not None:
+                pa_arr = np.asarray(pa, dtype=np.float32).reshape(-1)
+                n = min(pa_arr.size, act_dim)
+                out['planner_actions'][b, seq, :n] = pa_arr[:n]
+                out['planner_valid'][b, seq] = 1.0
         return out

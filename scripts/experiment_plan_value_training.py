@@ -131,6 +131,7 @@ def main():
     ap.add_argument('--weight', type=float, default=1.0)
     ap.add_argument('--plan-samples', type=int, default=0,
                     help='Override cfg.model.plan_samples (0 keeps default).')
+    ap.add_argument('--checkpoint-dir', type=str, default='')
     ap.add_argument('--out', type=str, default='')
     args = ap.parse_args()
 
@@ -144,11 +145,26 @@ def main():
 
     variant, variant_train = train(args.train_seed, args.train_episodes,
                                    args.weight, args.plan_samples)
+
+    base_checkpoint = variant_checkpoint = ''
+    if args.checkpoint_dir:
+        out_dir = Path(args.checkpoint_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        base_checkpoint = str(out_dir / f'plan_value_train{args.train_seed}_w0.pt')
+        variant_checkpoint = str(
+            out_dir / f'plan_value_train{args.train_seed}_w{args.weight:g}.pt')
+        base.save(base_checkpoint)
+        variant.save(variant_checkpoint)
+        print(f'[saved] {base_checkpoint} {variant_checkpoint}', flush=True)
+
     variant_0 = evaluate(variant, 0.0, seeds)
     variant_w = evaluate(variant, args.weight, seeds)
 
     payload = {
         'train_seed': args.train_seed,
+        'torch_seed': args.train_seed,
+        'checkpoints': {'base': base_checkpoint,
+                        'variant': variant_checkpoint},
         'train_episodes': args.train_episodes,
         'eval_episodes': args.eval_episodes,
         'eval_seed_offset': args.eval_seed_offset,

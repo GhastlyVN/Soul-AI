@@ -75,6 +75,17 @@ class ModelConfig:
     # planner cu (chi thuong truoc mat); > 0 them gamma * V(s') de uoc
     # luong hau qua dai han thay vi chi mot buoc.
     plan_value_weight: float = 0.0
+    # Moi truong va replay luu hanh dong DA clip vao mien hop le. Planner
+    # phai cham diem dung hanh dong do, neu khong no co the chon mot hanh
+    # dong ma mo hinh du doan sai (vi mo hinh chua tung thay no).
+    plan_clip_actions: bool = True
+    # Bat rollout nhieu buoc cho top `plan_elite` ung vien, dung
+    # `plan_horizon` buoc. Mac dinh tat de giu nguyen hanh vi cu.
+    plan_rollout: bool = False
+    # Trong so distillation: policy hoc tu hanh dong planner chon.
+    # 0.0 = tat. Khi > 0, them loss MSE giua policy mean va action
+    # duoc planner chon (chi cho phan lien tuc).
+    plan_distill_weight: float = 0.0
 
     def __post_init__(self):
         for name, value in (('action_dim', self.action_dim),
@@ -121,6 +132,16 @@ class ModelConfig:
                 or self.plan_value_weight < 0):
             raise ValueError(
                 'plan_value_weight must be a non-negative finite number')
+        if not isinstance(self.plan_clip_actions, bool):
+            raise ValueError('plan_clip_actions must be a boolean')
+        if not isinstance(self.plan_rollout, bool):
+            raise ValueError('plan_rollout must be a boolean')
+        if (isinstance(self.plan_distill_weight, bool)
+                or not isinstance(self.plan_distill_weight, (int, float))
+                or not math.isfinite(self.plan_distill_weight)
+                or self.plan_distill_weight < 0):
+            raise ValueError(
+                'plan_distill_weight must be a non-negative finite number')
 
 
 @dataclass
