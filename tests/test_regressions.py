@@ -207,6 +207,30 @@ class SoulRegressionTests(unittest.TestCase):
         run_episode(soul, FakeEnv(), None, train=False, use_planner=True)
         self.assertEqual(soul.deterministic, [False])
 
+    def test_demo_eval_only_loads_checkpoint(self):
+        import torch
+        from soul.demo import build_soul
+
+        cfg = Config()
+        cfg.obs.max_features = 4
+        cfg.obs.text_buckets = 4
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.goal_dim = 2
+        cfg.device = 'cpu'
+        torch.manual_seed(0)
+        source = Soul(cfg)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'brain.pt')
+            source.save(path)
+            loaded = build_soul(cfg, eval_only=True, checkpoint=path)
+            for a, b in zip(source.model.parameters(),
+                            loaded.model.parameters()):
+                torch.testing.assert_close(a, b)
+            with self.assertRaises(SystemExit):
+                build_soul(cfg, eval_only=True, checkpoint=path + '.missing')
+
     def test_reward_stats_stay_finite_for_one_row_batch(self):
         cfg = Config()
         cfg.obs.max_features = 4
