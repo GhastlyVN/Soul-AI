@@ -127,3 +127,14 @@ ollout and 	rain in
   +4.24) on that block.
 - PG30 is the best measured policy. It is still far from the hand PD
   controller (-27.52 on 8600-8619).
+
+# 2026-12-04 — PG budget: 60 iterations beat 30 and confirm
+
+- 60 PG iterations vs A on tuning 6400-6419: +23.57 (lower +15.14, 19/20);
+  vs PG30: +10.60 (lower +6.69, 19/20).
+- Confirmed on the fresh block 6500-6519: A -40.84, PG60 -31.88, paired
+  +8.96, lower +4.77, 19/20 wins; PG60 also beats PG30 by +3.77 (lower
+  +1.82, 17/20) on that block.
+- PG60 is the best measured policy. Diagnostic shows it finally learns a
+  small positive position feedback (corr +0.080 vs -0.006 for PG30) while
+  strengthening velocity damping. Still far from hand PD controller (-27.52).

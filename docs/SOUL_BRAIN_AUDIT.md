@@ -44,14 +44,18 @@ version:
   **not settled**; see the caveat in `docs/PLAN_VALUE_RESULTS.md`. Rollout
   (h=2,3) does not help. See `docs/PLAN_VALUE_RESULTS.md` for full numbers.
 - Policy-gradient fine-tuning on the real demo reward beats the distilled
-  policy by a small, consistent margin, and more iterations help: 5 seeded
+  policy by a consistent margin that grows with more iterations: 5 seeded
   iterations +1.81 (lower +1.30), 15 iterations +5.88 (lower +3.92) on tuning
   `6000-6019`; 15 beat 5 by +4.07 (lower +2.60). PG15 confirmed on the fresh
   block `6100-6119`: +5.40, lower +3.66, 20/20 wins. 30 iterations beat A by
   +13.16 (lower +9.43) on tuning `6200-6219` and confirmed on `6300-6319`:
   +12.76, lower +8.31, 20/20 wins; it also beats PG15 by +6.66 (lower +4.24).
-  It still learns almost no position feedback (corr with position -0.04 vs
-  -0.07 before), so the gain is damping refinement, not control.
+  60 iterations beat A by +23.57 (lower +15.14) on tuning `6400-6419` and
+  confirmed on `6500-6519`: +8.96, lower +4.77, 19/20 wins; it also beats PG30
+  by +10.60 (lower +6.69) on tuning and +3.77 (lower +1.82) on the fresh block.
+  PG60 finally learns a small positive position feedback (corr +0.080 vs -0.006
+  for PG30) while strengthening velocity damping. Still far from hand PD
+  controller (-27.52).
 
 ## Remaining limitations (not fixed here)
 
