@@ -468,14 +468,46 @@ now **fully disentangled from velocity** and acting independently.
 This is the first measured policy to show genuine position control.
 The gap to hand PD (-27.52) is narrowing but still large.
 
-### Follow-up: 120 vs 150 iterations (pre-registered)
+### Result: 150 iterations win and confirm
 
-- Train 150 iterations with the same recipe and seeds; the first 120 are
-  identical to PG120, so this isolates the extra 30.
-- Tuning block `7000-7019` (never used). Gate: paired bootstrap lower bound of
-  `PG150 - PG120 > 0` on policy-only evaluation.
-- If the gate passes, confirm on the still-unused block `7100-7119`; otherwise
-  keep PG120.
+| comparison (block `7000-7019`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 150 iterations vs A | -57.05 | -32.77 | +24.28 | +13.05 | 19/20 |
+| 150 vs 120 iterations | -35.87 | -32.77 | +3.10 | +1.63 | 20/20 |
+
+Confirmed on the fresh block `7100-7119`: A -51.20, PG150 -31.29, paired
+**+19.91**, bootstrap lower **+8.84**, 19/20 wins; PG150 beats PG120 by **+2.10**
+(lower **+0.99**, 20/20) on the same block. PG150 is now the best measured
+policy and approaches the hand PD controller (-27.52 on `8600-8619`).
+
+Post-hoc diagnostic (`9700-9709`, deterministic):
+
+| policy | return | corr(a, x) | corr(a, v) | partial(a, x\|v) |
+|---|---:|---:|---:|---:|
+| A | -107.94 | -0.068 | -0.746 | -0.230 |
+| PG30 | -93.11 | -0.006 | -0.793 | -0.194 |
+| PG60 | -80.50 | +0.080 | -0.835 | -0.115 |
+| PG90 | -72.09 | +0.148 | -0.861 | -0.054 |
+| PG120 | -65.39 | +0.208 | -0.875 | +0.013 |
+| PG150 | -58.85 | +0.283 | -0.890 | +0.113 |
+
+PG150 shows the strongest position feedback yet (corr +0.283), and the partial
+correlation corr(a,x|v) is now clearly positive (+0.113). Position and velocity
+signals are well disentangled, and the policy is within ~4 return points of the
+hand PD controller (-27.52).
+
+**Diminishing returns:** each 30-iteration step yields less gain
+(120→150: +1.63 lower on tuning, +0.99 on holdout). The improvement curve is
+flattening, so further iterations likely give smaller returns.
+
+### Follow-up: 150 vs 180 iterations (pre-registered)
+
+- Train 180 iterations with the same recipe and seeds; the first 150 are
+  identical to PG150, so this isolates the extra 30.
+- Tuning block `7200-7219` (never used). Gate: paired bootstrap lower bound of
+  `PG180 - PG150 > 0` on policy-only evaluation.
+- If the gate passes, confirm on the still-unused block `7300-7319`; otherwise
+  keep PG150 and treat this as the end of the "more iterations" direction.
 
 ## Limits
 

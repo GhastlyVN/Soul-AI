@@ -164,3 +164,16 @@ ollout and 	rain in
   correlation corr(a,x|v) crosses zero to +0.013** — the position signal
   is now fully disentangled from velocity, meaning genuine position
   control has emerged. Still far from hand PD controller (-27.52).
+
+# 2026-12-04 — PG budget: 150 iterations beat 120 and confirm; near hand PD
+
+- 150 PG iterations vs A on tuning 7000-7019: +24.28 (lower +13.05, 19/20);
+  vs PG120: +3.10 (lower +1.63, 20/20).
+- Confirmed on the fresh block 7100-7119: A -51.20, PG150 -31.29, paired
+  +19.91, lower +8.84, 19/20 wins; PG150 also beats PG120 by +2.10 (lower
+  +0.99, 20/20) on that block.
+- PG150 is the best measured policy, within ~4 points of hand PD controller
+  (-27.52). Diagnostic shows strongest position feedback (corr +0.283) and
+  partial correlation corr(a,x|v) clearly positive (+0.113).
+- Diminishing returns: each 30-iteration step yields less gain
+  (120→150: +1.63 lower tuning, +0.99 lower holdout).

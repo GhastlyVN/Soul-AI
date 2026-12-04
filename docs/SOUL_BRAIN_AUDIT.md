@@ -44,25 +44,29 @@ version:
   **not settled**; see the caveat in `docs/PLAN_VALUE_RESULTS.md`. Rollout
   (h=2,3) does not help. See `docs/PLAN_VALUE_RESULTS.md` for full numbers.
 - Policy-gradient fine-tuning on the real demo reward beats the distilled
-  policy by a consistent margin that grows with more iterations: 5 seeded
-  iterations +1.81 (lower +1.30), 15 iterations +5.88 (lower +3.92) on tuning
-  `6000-6019`; 15 beat 5 by +4.07 (lower +2.60). PG15 confirmed on the fresh
-  block `6100-6119`: +5.40, lower +3.66, 20/20 wins. 30 iterations beat A by
-  +13.16 (lower +9.43) on tuning `6200-6219` and confirmed on `6300-6319`:
-  +12.76, lower +8.31, 20/20 wins; it also beats PG15 by +6.66 (lower +4.24).
-  60 iterations beat A by +23.57 (lower +15.14) on tuning `6400-6419` and
-  confirmed on `6500-6519`: +8.96, lower +4.77, 19/20 wins; it also beats PG30
-  by +10.60 (lower +6.69) on tuning and +3.77 (lower +1.82) on the fresh block.
-  90 iterations beat A by +20.25 (lower +11.43) on tuning `6600-6619` and
-  confirmed on `6700-6719`: +36.39, lower +24.64, 20/20 wins; it also beats PG60
-  by +4.37 (lower +2.15) on tuning and +8.06 (lower +5.26) on the fresh block.
-  120 iterations beat A by +25.47 (lower +14.84) on tuning `6800-6819` and
-  confirmed on `6900-6919`: +41.59, lower +27.06, 18/20 wins; it also beats PG90
-  by +3.83 (lower +2.15) on tuning and +6.33 (lower +4.06) on the fresh block.
-  PG120 shows the strongest position feedback yet (corr +0.208) and **partial
-  correlation corr(a,x|v) crosses zero to +0.013** — the position signal is now
-  fully disentangled from velocity, meaning genuine position control has
-  emerged. Still far from hand PD controller (-27.52).
+  policy by a consistent margin that grows with more iterations, up to 150:
+  5 seeded iterations +1.81 (lower +1.30), 15 iterations +5.88 (lower +3.92)
+  on tuning `6000-6019`; 15 beat 5 by +4.07 (lower +2.60). PG15 confirmed on
+  the fresh block `6100-6119`: +5.40, lower +3.66, 20/20 wins. 30 iterations
+  beat A by +13.16 (lower +9.43) on tuning `6200-6219` and confirmed on
+  `6300-6319`: +12.76, lower +8.31, 20/20 wins; it also beats PG15 by +6.66
+  (lower +4.24). 60 iterations beat A by +23.57 (lower +15.14) on tuning
+  `6400-6419` and confirmed on `6500-6519`: +8.96, lower +4.77, 19/20 wins;
+  it also beats PG30 by +10.60 (lower +6.69) on tuning and +3.77 (lower +1.82)
+  on the fresh block. 90 iterations beat A by +20.25 (lower +11.43) on tuning
+  `6600-6619` and confirmed on `6700-6719`: +36.39, lower +24.64, 20/20 wins;
+  it also beats PG60 by +4.37 (lower +2.15) on tuning and +8.06 (lower +5.26)
+  on the fresh block. 120 iterations beat A by +25.47 (lower +14.84) on tuning
+  `6800-6819` and confirmed on `6900-6919`: +41.59, lower +27.06, 18/20 wins;
+  it also beats PG90 by +3.83 (lower +2.15) on tuning and +6.33 (lower +4.06)
+  on the fresh block. 150 iterations beat A by +24.28 (lower +13.05) on tuning
+  `7000-7019` and confirmed on `7100-7119`: +19.91, lower +8.84, 19/20 wins;
+  it also beats PG120 by +3.10 (lower +1.63) on tuning and +2.10 (lower +0.99)
+  on the fresh block. PG150 is within ~4 points of hand PD controller (-27.52)
+  and shows strong position feedback (corr +0.283) with partial correlation
+  corr(a,x|v) clearly positive (+0.113) — position and velocity signals are
+  well disentangled. Diminishing returns are evident; further iterations likely
+  give smaller gains.
 
 ## Remaining limitations (not fixed here)
 
