@@ -202,6 +202,7 @@ class Soul:
         self._z = None
         self._prev_action = None
         self._goal = None
+        self._planner_cont_action = None
 
         if checkpoint:
             self.load(checkpoint, trusted=trusted_checkpoint)
@@ -293,6 +294,8 @@ class Soul:
         """
         if n_samples is None:
             n_samples = max(1, int(self.cfg.model.plan_samples))
+        # A new step invalidates any previous distillation target.
+        self._planner_cont_action = None
 
         if self._h is None:
             self._h = torch.zeros(1, self.model.hidden, device=self.device)
@@ -425,7 +428,13 @@ class Soul:
                 banned = int(np.argmax(self._recent_actions[-1]))
                 if scores.numel() > 1:
                     scores[banned] = -torch.inf
-            best_action = cand[int(scores.argmax().item())].cpu().numpy().astype(np.float32)
+            best_idx = int(scores.argmax().item())
+            best_action = cand[best_idx].cpu().numpy().astype(np.float32)
+            # Store planner's continuous action choice for distillation (before skill blending).
+            if self.cfg.model.plan_distill_weight > 0.0 and cont_dim > 0:
+                self._planner_cont_action = cand[best_idx, :cont_dim].detach().cpu().numpy().astype(np.float32)
+            else:
+                self._planner_cont_action = None
             # Planning is the default action path, so without this the
             # recalled skill only ever biases the rarely used direct path.
             skill_action = self.recall_skill_action(observation)
@@ -444,6 +453,7 @@ class Soul:
         # Bước lập kế hoạch trong đầu: thử một vài hành động, chọn cái có
         # điểm đánh giá cao nhất theo mô hình thế giới. Đây là cách gần nhất
         # với "con người nhìn hành động rồi đoán hậu quả".
+        self._planner_cont_action = None
         if not deterministic and self.cfg.model.plan_samples > 0:
             action = self.plan_action(observation, n_samples=self.cfg.model.plan_samples,
                                       deterministic=False)
@@ -586,7 +596,7 @@ class Soul:
         if record:
             self._cur_ep.append(enc, recorded_action, reward,
                                 0.0 if done else 1.0,
-                                g)
+                                g, self._planner_cont_action)
             self.ep_reward += reward
             self.ep_len += 1
             event = {
@@ -720,6 +730,7 @@ class Soul:
         self._h = None
         self._z = None
         self._prev_action = None
+        self._planner_cont_action = None
         self._cur_ep = Episode()
         self._recent_actions.clear()
         self.ep_reward = 0.0

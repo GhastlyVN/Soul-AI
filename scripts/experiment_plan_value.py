@@ -47,7 +47,7 @@ def apply_plan_samples(cfg, value):
     return cfg
 
 
-def evaluate_planner(soul, weight, seeds, steps=200):
+def evaluate_planner(soul, weight, seeds, steps=200, use_applied=False):
     soul.cfg.model.plan_value_weight = float(weight)
     rewards = []
     for index, seed in enumerate(seeds):
@@ -65,8 +65,13 @@ def evaluate_planner(soul, weight, seeds, steps=200):
         total = 0.0
         for _ in range(steps):
             action = soul.act(obs, deterministic=False)
-            obs, reward, done, _ = env.step(action)
-            soul.observe(obs, action, reward, done, record=False)
+            obs, reward, done, info = env.step(action)
+            # With unclipped candidates the environment applies a different
+            # action; the recurrence must see what was actually applied.
+            soul.observe(
+                obs, action, reward, done, record=False,
+                applied_action=(info.get('applied_action')
+                                if use_applied else None))
             total += float(reward)
             if done:
                 break

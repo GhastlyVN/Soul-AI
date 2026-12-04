@@ -334,9 +334,31 @@ class Trainer:
         actor_grads = torch.autograd.grad(
             policy_loss, policy_params, retain_graph=True, allow_unused=True)
 
+        # --- 5b. PLANNER DISTILLATION ---
+        # Pull the policy mean toward the action the planner picked at the
+        # same state. Only dense when replay rows carry a planner target;
+        # old buffers have none, so the mask keeps this a no-op.
+        distill_w = float(getattr(self.cfg.model, 'plan_distill_weight', 0.0))
+        if distill_w > 0.0 and 'planner_actions' in batch:
+            pa = self._to_tensor(batch['planner_actions'])[:, 1:]
+            pv = self._to_tensor(batch['planner_valid'])[:, 1:]
+            cont_dim = m.policy_head.cont_dim
+            if cont_dim > 0 and float(pv.sum().item()) > 0:
+                # Detach the state: distillation trains the policy only, not
+                # the representation the planner target was generated from.
+                p_mean, _, _ = m.policy_head(
+                    h_seq.detach(), z_seq.detach(), goal_t.detach())
+                diff = (p_mean - pa[:, :, :cont_dim]).square().mean(-1)
+                distill_loss = (diff * pv).sum() / pv.sum().clamp_min(1.0)
+            else:
+                distill_loss = h_seq.new_zeros(())
+        else:
+            distill_loss = h_seq.new_zeros(())
+
         total = (tc.w_recon * recon + tc.w_kl * kl + tc.w_reward * rew_pred_loss
                  + tc.w_continue * cont_loss + tc.w_action_effect * ae_loss
-                 + tc.w_value * value_loss + ent_w * ent_loss)
+                 + tc.w_value * value_loss + ent_w * ent_loss
+                 + distill_w * distill_loss)
 
         self.optimizer.zero_grad(set_to_none=True)
         total.backward()
@@ -367,5 +389,6 @@ class Trainer:
             'action_effect': float(ae_loss.item()),
             'policy': float(policy_loss.item()),
             'value': float(value_loss.item()),
+            'distill': float(distill_loss.item()),
             'grad_norm': float(grad_norm.item()),
         }

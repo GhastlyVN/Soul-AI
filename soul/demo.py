@@ -108,8 +108,13 @@ class PendulumEnv:
         return np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
 
 
-def run_episode(soul: Soul, env: PendulumEnv, rng, train: bool = True) -> Dict[str, float]:
-    """Chay mot episode, tra ve tong thuong moi truong va loss trung binh."""
+def run_episode(soul: Soul, env: PendulumEnv, rng, train: bool = True,
+                use_planner: bool = False) -> Dict[str, float]:
+    """Chay mot episode, tra ve tong thuong moi truong va loss trung binh.
+
+    `use_planner=True` keeps the planner on during evaluation instead of
+    falling back to the deterministic policy mean.
+    """
     env.reset(rng)
     soul.set_goal(env.goal_vec())
     total_reward = 0.0
@@ -119,7 +124,7 @@ def run_episode(soul: Soul, env: PendulumEnv, rng, train: bool = True) -> Dict[s
 
     obs = env._obs()
     for _ in range(200):
-        action = soul.act(obs, deterministic=not train)
+        action = soul.act(obs, deterministic=not train and not use_planner)
         obs, reward, done, info = env.step(action)
         total_reward += reward
         steps_run += 1
@@ -155,6 +160,8 @@ def main():
                     help='File luu checkpoint')
     ap.add_argument('--eval-only', action='store_true',
                     help='Chi chay danh gia, khong hoc')
+    ap.add_argument('--plan', action='store_true',
+                    help='Danh gia bang planner thay vi chi policy mean')
     args = ap.parse_args()
 
     rng = np.random.default_rng(args.seed)
@@ -213,11 +220,12 @@ def main():
         soul.save(args.checkpoint)
         print(f"\n[Da luu checkpoint] {args.checkpoint}")
 
-    # --- Danh gia (deterministic) ---
-    print("\n[Danh gia - deterministic]")
+    # --- Danh gia ---
+    mode = 'planner' if args.plan else 'deterministic'
+    print(f"\n[Danh gia - {mode}]")
     eval_rewards = []
     for i in range(20):
-        res = run_episode(soul, env, rng, train=False)
+        res = run_episode(soul, env, rng, train=False, use_planner=args.plan)
         eval_rewards.append(res['total_reward'])
         if i < 5:
             print(f"  thu {i+1}: thuong={res['total_reward']:.3f}")

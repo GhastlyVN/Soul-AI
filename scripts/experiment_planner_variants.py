@@ -62,6 +62,8 @@ def main():
     ap.add_argument('--eval-seed-offset', type=int, default=8400)
     ap.add_argument('--only', default='',
                     help='Comma-separated variant names to run (default: all).')
+    ap.add_argument('--applied-action-feedback', action='store_true',
+                    help='Feed the clipped action back into the recurrence.')
     ap.add_argument('--out', default='')
     args = ap.parse_args()
 
@@ -82,7 +84,8 @@ def main():
         for key, value in patch.items():
             setattr(soul.cfg.model, key, value)
         rewards[name] = evaluate_planner(
-            soul, patch['plan_value_weight'], seeds)
+            soul, patch['plan_value_weight'], seeds,
+            use_applied=args.applied_action_feedback)
 
     baseline = np.asarray(rewards['w0_noclip'])
     ref_name = f'w{args.value_weight:g}_noclip'
@@ -93,6 +96,7 @@ def main():
         'eval_seed_offset': args.eval_seed_offset,
         'eval_episodes': args.eval_episodes,
         'seeds': seeds,
+        'applied_action_feedback': bool(args.applied_action_feedback),
         'variants': {},
         'wall_seconds': 0.0,
     }

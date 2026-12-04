@@ -50,20 +50,25 @@ version:
   (`soul/model.py`). With one fixed goal this is invisible, but a multi-goal
   agent cannot predict different rewards for different goals. Fixing it changes
   the checkpoint format and needs retraining.
-- **The demo evaluates with the planner off.** `run_episode` calls
-  `soul.act(obs, deterministic=not train)` (`soul/demo.py:122`), and
-  `deterministic=True` bypasses `plan_action` entirely (`soul/soul.py:402`).
-  So `--eval-only` measures the policy mean, not planning. The planner
-  experiments avoid this by calling `act(..., deterministic=False)`.
-- **Planning never teaches the policy.** The planner picks among policy samples,
-  but no loss moves the policy toward the planner's choice. Planning improves
-  acting, not learning. Planner distillation is the obvious next step and is
-  not implemented.
-- **Imagination rolls unclipped continuous actions.** `imagine.py` builds
-  `cont_action = mean + noise` without clipping, while replay stores the
-  environment's applied (clipped) action. The planner fix aligns acting with
-  replay, but the actor-critic still trains on an action range the environment
-  does not execute. Fixing that changes training and needs a fresh checkpoint.
+- **The demo used to evaluate with the planner off.** `run_episode` calls
+  `soul.act(obs, deterministic=not train)` (`soul/demo.py`), and
+  `deterministic=True` bypasses `plan_action`. Hence `--eval-only` measured the
+  policy mean. Now `--plan` keeps the planner on during evaluation; the default
+  is unchanged for backward compatibility.
+- **Planning still does not teach the policy online.** Planner distillation is
+  implemented and measured **offline** (see `docs/PLAN_VALUE_RESULTS.md`):
+  policy-only return improves by +137.54 on a fresh holdout, lower +78.69. What
+  is still missing is a measured result for `plan_distill_weight > 0` during
+  training; the flag defaults to `0.0`.
+- **Imagination used to roll unclipped continuous actions.** `imagine.py` now
+  clips imagined actions to `[-1, 1]`, matching the applied actions stored in
+  replay. This changes training and its effect has **not** been measured; it is
+  a consistency fix, not a demonstrated gain.
+- **Evaluation recurrence used the raw action.** The environment clips actions
+  to `[-1, 1]`, but the experiment helpers fed the unclipped policy output back
+  into the recurrence. `evaluate_planner(..., use_applied=True)` and the demo
+  now feed the applied action. The distillation effect survived the correction
+  unchanged; historical noclip planner numbers are suspect.
 - **Training with `plan_value_weight > 0` is unmeasured.** The two-arm
   train-time A/B was started and stopped because the machine has 4 GB RAM and
   began paging heavily; no result exists. Do not claim a training benefit.
@@ -81,5 +86,8 @@ version:
    cross-evaluate on fresh seeds. Needs roughly 1–2 hours and enough RAM.
 2. Add goal conditioning to reward/continue heads with a new checkpoint format,
    then retrain and compare.
-3. Distil planner choices into the policy (cross-entropy or regression on the
-   selected action) and measure whether it improves learning, not just acting.
+3. Train with `plan_distill_weight > 0` and check that the offline gain does
+   not degrade the world model or the value head. Offline distillation is
+   already measured; online is not.
+4. Give the distilled policy position feedback: a longer-horizon target or a
+   better value head. The diagnostic shows it learned damping only.

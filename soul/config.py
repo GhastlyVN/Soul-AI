@@ -82,6 +82,10 @@ class ModelConfig:
     # Bat rollout nhieu buoc cho top `plan_elite` ung vien, dung
     # `plan_horizon` buoc. Mac dinh tat de giu nguyen hanh vi cu.
     plan_rollout: bool = False
+    # Trong so distillation: policy hoc tu hanh dong planner chon.
+    # 0.0 = tat. Khi > 0, them loss MSE giua policy mean va action
+    # duoc planner chon (chi cho phan lien tuc).
+    plan_distill_weight: float = 0.0
 
     def __post_init__(self):
         for name, value in (('action_dim', self.action_dim),
@@ -132,6 +136,12 @@ class ModelConfig:
             raise ValueError('plan_clip_actions must be a boolean')
         if not isinstance(self.plan_rollout, bool):
             raise ValueError('plan_rollout must be a boolean')
+        if (isinstance(self.plan_distill_weight, bool)
+                or not isinstance(self.plan_distill_weight, (int, float))
+                or not math.isfinite(self.plan_distill_weight)
+                or self.plan_distill_weight < 0):
+            raise ValueError(
+                'plan_distill_weight must be a non-negative finite number')
 
 
 @dataclass

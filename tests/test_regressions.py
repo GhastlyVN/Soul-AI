@@ -173,6 +173,40 @@ class SoulRegressionTests(unittest.TestCase):
         run_episode(soul, FakeEnv(), None, train=False)
         np.testing.assert_allclose(soul.actions[0], [1.0])
 
+    def test_demo_planner_eval_keeps_planner_on(self):
+        from soul.demo import run_episode
+
+        class FakeEnv:
+            def reset(self, rng=None):
+                return {'x': 0.0}
+
+            def _obs(self):
+                return {'x': 0.0}
+
+            def step(self, action):
+                return {'x': 0.0}, 0.0, True, {'applied_action': action}
+
+            def goal_vec(self):
+                return np.zeros(4, dtype=np.float32)
+
+        class RecordingSoul:
+            def __init__(self):
+                self.deterministic = []
+
+            def set_goal(self, goal):
+                pass
+
+            def act(self, obs, deterministic=False):
+                self.deterministic.append(deterministic)
+                return np.zeros(1, dtype=np.float32)
+
+            def observe(self, *args, **kwargs):
+                pass
+
+        soul = RecordingSoul()
+        run_episode(soul, FakeEnv(), None, train=False, use_planner=True)
+        self.assertEqual(soul.deterministic, [False])
+
     def test_reward_stats_stay_finite_for_one_row_batch(self):
         cfg = Config()
         cfg.obs.max_features = 4
@@ -1698,3 +1732,98 @@ class PlanValueBootstrapTests(unittest.TestCase):
         soul.cfg.model.plan_horizon = 3
         soul.cfg.model.plan_rollout = True
         self.assertEqual(step_calls(soul), 4)
+
+    # ------------------------------------------------------------------
+    # Planner distillation
+    # ------------------------------------------------------------------
+    def _batch(self, soul, planner, planner_value=0.5):
+        cfg = soul.cfg
+        b, seq = 2, cfg.train.seq_len
+        batch = {
+            'values': np.zeros((b, seq + 1, cfg.obs.max_features), np.float32),
+            'masks': np.ones((b, seq + 1, cfg.obs.max_features), np.float32),
+            'texts': np.zeros((b, seq + 1, cfg.obs.text_buckets), np.float32),
+            'actions': np.zeros((b, seq, cfg.model.action_dim), np.float32),
+            'rewards': np.full((b, seq), -0.5, np.float32),
+            'continues': np.ones((b, seq), np.float32),
+            'goals': np.zeros((b, seq, cfg.model.goal_dim), np.float32),
+            'valid': np.ones((b, seq), np.float32),
+        }
+        if planner:
+            batch['planner_actions'] = np.full(
+                (b, seq + 1, cfg.model.action_dim), planner_value, np.float32)
+            batch['planner_valid'] = np.ones((b, seq + 1), np.float32)
+        return batch
+
+    @staticmethod
+    def _batch_policy_mean(soul, batch):
+        import torch
+
+        m = soul.model
+        obs_in = torch.cat([
+            torch.as_tensor(batch['values'], dtype=torch.float32),
+            torch.as_tensor(batch['masks'], dtype=torch.float32),
+            torch.as_tensor(batch['texts'], dtype=torch.float32),
+        ], dim=-1)
+        actions = torch.as_tensor(batch['actions'], dtype=torch.float32)
+        valid = torch.as_tensor(batch['valid'], dtype=torch.float32)
+        goals = torch.as_tensor(batch['goals'], dtype=torch.float32)
+        out = m.dynamics.observe_sequence(
+            obs_in[:, :actions.shape[1]], actions, m.encoder, valid)
+        with torch.no_grad():
+            mean, _, _ = m.policy_head(out['h_seq'], out['z_seq'], goals)
+        return float(mean.mean())
+
+    def test_plan_distill_weight_is_validated_and_round_trips(self):
+        self.assertEqual(ModelConfig().plan_distill_weight, 0.0)
+        for value in (-1.0, float('nan'), float('inf'), True):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, 'plan_distill_weight'):
+                    ModelConfig(plan_distill_weight=value)
+        cfg = Config()
+        cfg.model.plan_distill_weight = 0.5
+        restored = Config.from_dict(cfg.to_dict())
+        self.assertEqual(restored.model.plan_distill_weight, 0.5)
+
+    def test_plan_distill_target_is_stored_and_clipped(self):
+        import torch
+
+        soul = self._make_soul()
+        soul.cfg.model.plan_distill_weight = 1.0
+        soul.model.policy_head.sample = lambda *a, **k: torch.tensor([[5.0]])
+        action = soul.plan_action({'x': 0.0}, n_samples=4)
+
+        self.assertAlmostEqual(float(action[0]), 1.0, places=6)
+        self.assertIsNotNone(soul._planner_cont_action)
+        self.assertAlmostEqual(
+            float(soul._planner_cont_action[0]), 1.0, places=6)
+
+        soul.reset_state()
+        soul.cfg.model.plan_clip_actions = False
+        soul.model.policy_head.sample = lambda *a, **k: torch.tensor([[5.0]])
+        soul.plan_action({'x': 0.0}, n_samples=4)
+        self.assertAlmostEqual(
+            float(soul._planner_cont_action[0]), 5.0, places=6)
+
+    def test_plan_distill_is_noop_when_weight_is_zero(self):
+        soul = self._make_soul()
+        losses = soul.trainer.update(self._batch(soul, planner=False))
+        self.assertEqual(losses['distill'], 0.0)
+
+    def test_plan_distill_moves_policy_mean_toward_target(self):
+        soul = self._make_soul()
+        soul.cfg.model.plan_distill_weight = 2.0
+        soul.cfg.train.w_policy = 0.0
+        soul.cfg.train.entropy_weight = 0.0
+        soul.cfg.train.imagine_horizon = 2
+        # The policy group is the third Adam group (representation, heads, policy).
+        soul.trainer.optimizer.param_groups[2]['lr'] = 0.01
+
+        batch = self._batch(soul, planner=True, planner_value=0.5)
+        before = self._batch_policy_mean(soul, batch)
+        for _ in range(40):
+            losses = soul.trainer.update(batch)
+            self.assertTrue(np.isfinite(losses['distill']))
+        after = self._batch_policy_mean(soul, batch)
+
+        self.assertGreater(after, before + 0.1)

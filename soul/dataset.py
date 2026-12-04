@@ -328,7 +328,7 @@ def to_episodes(soul, eps: List[Dict[str, Any]], goal_dim: int,
             if stats is not None:
                 o = apply_norm(o, stats)
             enc = soul.enc.encode(o)
-            ep.append(enc, applied, r, 0.0 if d else 1.0, g)
+            ep.append(enc, applied, r, 0.0 if d else 1.0, g, None)
         if len(ep.actions):
             out.append(ep)
     return out

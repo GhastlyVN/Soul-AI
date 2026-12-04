@@ -62,3 +62,18 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
   mean, lower +9.16) but hurts when combined with the value term (−11.36 mean,
   lower −27.40). Multi-step rollout (h=2,3) does not improve on this
   checkpoint. Full results in `docs/PLAN_VALUE_RESULTS.md`.
+- Offline planner distillation on the frozen checkpoint. The planner labels
+  3000 replay states (best of 12 candidates, `w=2`, clipped) and the policy mean
+  is trained toward that label. Tuning `8600-8619` policy-only: base -249.32 vs
+  distilled -83.90, paired +165.42, bootstrap lower +102.41, 20/20 wins. Fresh
+  holdout `9400-9419`: base -220.60 vs -83.07, paired +137.54, lower +78.69,
+  19/20 wins. The planner arms are not significant. Post-hoc: the distilled
+  policy learns velocity damping (corr with velocity -0.75) but almost no
+  position feedback; it still trails a hand PD controller. Details and limits
+  in `docs/PLAN_VALUE_RESULTS.md`.
+- `ModelConfig.plan_distill_weight` (default `0.0`) adds the masked policy-mean
+  MSE loss; planner choices are stored per episode for training. Offline
+  distillation is measured, training-time distillation is not.
+- Evaluation helpers gained `use_applied` (`evaluate_planner`) and the demo
+  gained `--plan`; both let an evaluation feed back the action the environment
+  actually applied instead of the raw policy output.

@@ -97,6 +97,10 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
             logstd, math.log(MIN_STD)))
         if policy_head.cont_dim:
             cont_action = mean + torch.randn_like(mean) * _logstd_to_std(ls)
+            # Environment and replay store actions clipped to [-1, 1].
+            # Imagination must use the same clipped actions, otherwise the
+            # world model is trained on actions it never actually sees.
+            cont_action = cont_action.clamp(-1.0, 1.0)
         else:
             cont_action = mean
         if policy_head.discrete_dim:
