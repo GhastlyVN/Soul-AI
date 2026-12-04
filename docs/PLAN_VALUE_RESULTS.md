@@ -220,6 +220,37 @@ Protocol fixed before running B:
 This is a strict gate: B must beat the already-distilled policy on seeds never
 used to choose either recipe, not merely beat the original checkpoint.
 
+### Result: larger budget does not help
+
+Measured (tuning `8900-8919`, 20 episodes, policy-only, applied-action
+feedback):
+
+| comparison | base | variant | paired | bootstrap lower | wins |
+|---|---:|---:|---:|---:|---:|
+| B (6000 states / 6 iters / 24 candidates) vs original checkpoint | -277.28 | -117.76 | +159.52 | +76.30 | 18/20 |
+| **B vs A** (current distilled policy) | **-108.87** | **-117.76** | **-8.89** | **-18.30** | **8/20** |
+
+Gate 1 fails: the larger recipe is slightly *worse* than A, not better. Per the
+pre-registration there was no confirmation run and **A remains the recipe**.
+The 6000-state/6-iteration/24-candidate setting is not an improvement on this
+checkpoint; the extra labels do not add information the smaller budget lacks.
+
+## DAgger-style on-policy distillation (pre-registered)
+
+A's targets come from states visited by the *original* checkpoint's replay, not
+by A itself. Off-policy targets can leave the student without corrective labels
+where it actually goes. Candidate E starts from A, rolls 30 deterministic
+episodes (seeds `9900-9929`, never used for evaluation), labels those visited
+states with the same planner (`w=2`, 12 candidates, clipped), and trains the
+policy mean for 3 refreshes of 100 Adam steps. Everything else matches A.
+
+Protocol fixed before running E:
+
+- Tuning block `9000-9019` (never used before).
+- Gate: paired bootstrap 95% lower bound of `E - A > 0`, policy-only.
+- If the gate passes, confirm on the fresh block `9500-9519` with the same
+  gate. Otherwise record the negative result and keep A.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does

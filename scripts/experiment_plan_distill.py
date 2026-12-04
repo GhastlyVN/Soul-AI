@@ -37,11 +37,11 @@ def load_soul(path):
     return soul
 
 
-def collect_states(soul, max_states):
+def collect_states(soul, max_states, start=0):
     """Reconstruct (h, z, goal) for replay rows with the model's own encoder."""
     states = []
     with torch.no_grad():
-        for ep in soul.replay.episodes:
+        for ep in soul.replay.episodes[start:]:
             if ep.length < 2:
                 continue
             values = torch.as_tensor(
@@ -119,7 +119,7 @@ def distil_policy(soul, h, z, g, args):
     return history
 
 
-def evaluate_policy(soul, seeds, steps=200):
+def evaluate_policy(soul, seeds, steps=200, record=False):
     rewards = []
     for index, seed in enumerate(seeds):
         if (index + 1) % 10 == 0:
@@ -137,7 +137,7 @@ def evaluate_policy(soul, seeds, steps=200):
             obs, reward, done, info = env.step(action)
             # The environment clips the action; feed the applied one back so
             # the recurrence is not fed values the world model never saw.
-            soul.observe(obs, action, reward, done, record=False,
+            soul.observe(obs, action, reward, done, record=record,
                          applied_action=info.get('applied_action'))
             total += float(reward)
             if done:
@@ -146,8 +146,10 @@ def evaluate_policy(soul, seeds, steps=200):
     return rewards
 
 
-def run_arms(soul, seeds, value_weight):
+def run_arms(soul, seeds, value_weight, policy_only=False):
     """Evaluate both planner clip modes and the planner-free policy."""
+    if policy_only:
+        return (evaluate_policy(soul, seeds),)
     soul.cfg.model.plan_clip_actions = True
     plan_clip = evaluate_planner(soul, value_weight, seeds, use_applied=True)
     soul.cfg.model.plan_clip_actions = False
@@ -191,6 +193,16 @@ def main():
     ap.add_argument('--compare-checkpoint', default='',
                     help='earlier distilled checkpoint; policy arms are '
                          'paired as (this checkpoint -> new distilled)')
+    ap.add_argument('--init-checkpoint', default='',
+                    help='start distillation from this checkpoint instead of '
+                         '--checkpoint (e.g. the already distilled policy)')
+    ap.add_argument('--dagger-episodes', type=int, default=0,
+                    help='roll this many episodes with the init policy and '
+                         'label the visited states instead of the old replay')
+    ap.add_argument('--dagger-seed-offset', type=int, default=9900,
+                    help='environment seed for the first DAgger rollout')
+    ap.add_argument('--policy-only', action='store_true',
+                    help='skip the two planner arms; evaluate policy only')
     ap.add_argument('--out', default='')
     args = ap.parse_args()
 
@@ -198,21 +210,33 @@ def main():
     seeds = [args.eval_seed_offset + i for i in range(args.eval_episodes)]
 
     base = load_soul(args.checkpoint)
-    h, z, g = collect_states(base, args.max_states)
-    print(f'[states] {h.shape[0]} replay states', flush=True)
+    base_arms = run_arms(base, seeds, args.value_weight,
+                         policy_only=args.policy_only)
 
-    base_arms = run_arms(base, seeds, args.value_weight)
+    distilled = load_soul(args.init_checkpoint or args.checkpoint)
+    if args.dagger_episodes > 0:
+        start = len(distilled.replay.episodes)
+        collect_seeds = [args.dagger_seed_offset + i
+                         for i in range(args.dagger_episodes)]
+        evaluate_policy(distilled, collect_seeds, record=True)
+        h, z, g = collect_states(distilled, args.max_states, start=start)
+        print(f'[dagger] {h.shape[0]} states from '
+              f'{args.dagger_episodes} own-policy episodes', flush=True)
+    else:
+        h, z, g = collect_states(base, args.max_states)
+    print(f'[states] {h.shape[0]} training states', flush=True)
 
-    distilled = load_soul(args.checkpoint)
     history = distil_policy(distilled, h, z, g, args)
     if args.save_distilled:
         save_path = Path(args.save_distilled)
         save_path.parent.mkdir(parents=True, exist_ok=True)
         distilled.save(str(save_path))
         print(f'[distil] saved {save_path}', flush=True)
-    distilled_arms = run_arms(distilled, seeds, args.value_weight)
+    distilled_arms = run_arms(distilled, seeds, args.value_weight,
+                              policy_only=args.policy_only)
 
-    names = ('planner_clip', 'planner_noclip', 'policy_deterministic')
+    names = ('policy_deterministic',) if args.policy_only else (
+        'planner_clip', 'planner_noclip', 'policy_deterministic')
     payload = {
         'checkpoint': args.checkpoint,
         'eval_seed_offset': args.eval_seed_offset,
@@ -227,6 +251,9 @@ def main():
         'applied_action_feedback': True,
         'distill_loss': history,
         'save_distilled': args.save_distilled,
+        'init_checkpoint': args.init_checkpoint,
+        'dagger_episodes': args.dagger_episodes,
+        'dagger_seed_offset': args.dagger_seed_offset,
         'arms': {},
         'wall_seconds': 0.0,
     }
@@ -237,7 +264,7 @@ def main():
         previous_policy = evaluate_policy(previous, seeds)
         payload['compare_checkpoint'] = args.compare_checkpoint
         payload['arms']['policy_vs_previous_distilled'] = summarize(
-            previous_policy, distilled_arms[2])
+            previous_policy, distilled_arms[-1])
     payload['wall_seconds'] = round(time.time() - t0, 1)
 
     summary = {name: {k: v for k, v in row.items()
