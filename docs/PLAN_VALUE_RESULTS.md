@@ -200,6 +200,26 @@ effect is not an artefact of that bug. The noclip planner arm did change
 treated with that caveat. The biased file is kept as
 `results/plan_distill_tuning_rawfeedback.json`.
 
+## Strengthening the distillation recipe (pre-registered)
+
+Question: does a larger offline distillation budget beat the recipe above?
+Recipe A (measured) is 3000 states, 3 target refreshes, 100 Adam steps each,
+12 planner candidates, `lr=1e-3`, teacher `w=2` clipped. Candidate B is the
+same in every respect except 6000 states, 6 target refreshes, and 24 candidates.
+
+Protocol fixed before running B:
+
+- Tuning block `8900-8919` (never used for any earlier decision).
+- Gate 1: paired bootstrap 95% lower bound of `B - A > 0` (A is the checkpoint
+  saved at `results/plan_distill_policy.pt`), evaluated policy-only with the
+  planner off.
+- Gate 2 (reported, same run): paired lower bound of `B - base > 0`.
+- Only if Gate 1 passes, confirm on the fresh block `9500-9519` with the same
+  two gates. Otherwise record the negative result and keep A.
+
+This is a strict gate: B must beat the already-distilled policy on seeds never
+used to choose either recipe, not merely beat the original checkpoint.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does

@@ -188,6 +188,9 @@ def main():
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--save-distilled', default='',
                     help='optional path to save the distilled checkpoint')
+    ap.add_argument('--compare-checkpoint', default='',
+                    help='earlier distilled checkpoint; policy arms are '
+                         'paired as (this checkpoint -> new distilled)')
     ap.add_argument('--out', default='')
     args = ap.parse_args()
 
@@ -229,6 +232,12 @@ def main():
     }
     for name, base_r, dist_r in zip(names, base_arms, distilled_arms):
         payload['arms'][name] = summarize(base_r, dist_r)
+    if args.compare_checkpoint:
+        previous = load_soul(args.compare_checkpoint)
+        previous_policy = evaluate_policy(previous, seeds)
+        payload['compare_checkpoint'] = args.compare_checkpoint
+        payload['arms']['policy_vs_previous_distilled'] = summarize(
+            previous_policy, distilled_arms[2])
     payload['wall_seconds'] = round(time.time() - t0, 1)
 
     summary = {name: {k: v for k, v in row.items()
