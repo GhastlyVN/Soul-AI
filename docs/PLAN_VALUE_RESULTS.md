@@ -251,6 +251,38 @@ Protocol fixed before running E:
 - If the gate passes, confirm on the fresh block `9500-9519` with the same
   gate. Otherwise record the negative result and keep A.
 
+### Result: on-policy relabelling makes A worse
+
+Measured (tuning `9000-9019`, 20 episodes, policy-only):
+
+| comparison | base | variant | paired | bootstrap lower | wins |
+|---|---:|---:|---:|---:|---:|
+| E vs original checkpoint | -186.40 | -101.54 | +84.87 | +36.64 | 15/20 |
+| **E vs A** | **-85.91** | **-101.54** | **-15.63** | **-18.24** | **0/20** |
+
+Gate fails, and E loses on every seed. This is consistent with the planner
+being a **worse actor than A** on this checkpoint: A beats the planner with
+`w=2` (holdout policy -83.07 vs planner -118.14). Distilling more states from
+a weaker teacher can only pull the student away from what it already does
+better. No confirmation run; A remains the best measured policy.
+
+## Policy-gradient fine-tuning on real reward (pre-registered)
+
+Every distillation variant above is bounded by its teacher, and the teacher is
+worse than the student. The next candidate learns from the environment instead:
+REINFORCE on the demo reward, using the frozen value head as a baseline and
+training only the policy head.
+
+Protocol fixed before the run:
+
+- Start from A (`results/plan_distill_policy.pt`).
+- Training rollouts use seeds `10000+` (disjoint from every eval block).
+- 5 outer iterations, 24 stochastic episodes each, 200 steps, `gamma=0.99`,
+  Adam `lr=1e-4`, advantage standardised and clipped to `[-5, 5]`.
+- Tuning block `9300-9319` (never used before). Gate: paired bootstrap 95%
+  lower bound of `PG - A > 0`, policy-only evaluation.
+- If the gate passes, confirm on the still-unused block `9500-9519`.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
