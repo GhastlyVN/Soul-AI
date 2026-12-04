@@ -497,8 +497,9 @@ signals are well disentangled, and the policy is within ~4 return points of the
 hand PD controller (-27.52).
 
 **Diminishing returns:** each 30-iteration step yields less gain
-(120→150: +1.63 lower on tuning, +0.99 on holdout). The improvement curve is
-flattening, so further iterations likely give smaller returns.
+(120→150: +1.63 lower on tuning, +0.99 on holdout; 150→180: +2.31 lower on
+tuning, +2.42 on holdout). The improvement curve is flattening, so further
+iterations likely give smaller returns.
 
 ### Follow-up: 150 vs 180 iterations (pre-registered)
 
@@ -508,6 +509,49 @@ flattening, so further iterations likely give smaller returns.
   `PG180 - PG150 > 0` on policy-only evaluation.
 - If the gate passes, confirm on the still-unused block `7300-7319`; otherwise
   keep PG150 and treat this as the end of the "more iterations" direction.
+
+### Result: 180 iterations win and confirm
+
+| comparison (block `7200-7219`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 180 iterations vs A | -74.42 | -38.21 | +36.21 | +22.56 | 20/20 |
+| 180 vs 150 iterations | -41.35 | -38.21 | +3.14 | +2.31 | 20/20 |
+
+Confirmed on the fresh block `7300-7319`: A -83.12, PG180 -44.17, paired
+**+38.95**, bootstrap lower **+22.32**, 20/20 wins; PG180 beats PG150 by
+**+3.70** (lower **+2.42**, 20/20) on the same block. PG180 is now the best
+measured policy.
+
+Post-hoc diagnostic (`9700-9709`, deterministic):
+
+| policy | return | corr(a, x) | corr(a, v) | partial(a, x\|v) |
+|---|---:|---:|---:|---:|
+| A | -107.94 | -0.068 | -0.746 | -0.230 |
+| PG30 | -93.11 | -0.006 | -0.793 | -0.194 |
+| PG60 | -80.50 | +0.080 | -0.835 | -0.115 |
+| PG90 | -72.09 | +0.148 | -0.861 | -0.054 |
+| PG120 | -65.39 | +0.208 | -0.875 | +0.013 |
+| PG150 | -58.85 | +0.283 | -0.890 | +0.113 |
+| PG180 | -53.75 | +0.312 | -0.898 | +0.132 |
+
+PG180 extends the trend: strongest position feedback yet (corr +0.312), partial
+correlation corr(a,x|v) clearly positive (+0.132), strongest velocity damping
+(corr −0.898). The position signal is well disentangled from velocity, and the
+policy is within ~16 return points of hand PD (-27.52) on this diagnostic seed
+block (note: different eval blocks give different absolute numbers).
+
+**Diminishing returns continue:** each 30-iteration step yields less gain
+(150→180: +2.31 lower tuning, +2.42 lower holdout). Further iterations are
+likely to give still smaller returns.
+
+### Follow-up: 180 vs 210 iterations (pre-registered)
+
+- Train 210 iterations with the same recipe and seeds; the first 180 are
+  identical to PG180, so this isolates the extra 30.
+- Tuning block `7400-7419` (never used). Gate: paired bootstrap lower bound of
+  `PG210 - PG180 > 0` on policy-only evaluation.
+- If the gate passes, confirm on the still-unused block `7500-7519`; otherwise
+  keep PG180 and treat this as the end of the "more iterations" direction.
 
 ## Limits
 

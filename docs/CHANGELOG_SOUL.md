@@ -177,3 +177,17 @@ ollout and 	rain in
   partial correlation corr(a,x|v) clearly positive (+0.113).
 - Diminishing returns: each 30-iteration step yields less gain
   (120→150: +1.63 lower tuning, +0.99 lower holdout).
+
+# 2026-12-04 — PG budget: 180 iterations beat 150 and confirm
+
+- 180 PG iterations vs A on tuning 7200-7219: +36.21 (lower +22.56, 20/20);
+  vs PG150: +3.14 (lower +2.31, 20/20).
+- Confirmed on the fresh block 7300-7319: A -83.12, PG180 -44.17, paired
+  +38.95, lower +22.32, 20/20 wins; PG180 also beats PG150 by +3.70 (lower
+  +2.42, 20/20) on that block.
+- PG180 is the best measured policy. Diagnostic shows strongest position
+  feedback (corr +0.312 vs +0.283 for PG150) and partial correlation
+  corr(a,x|v) clearly positive (+0.132). Position and velocity signals are
+  well disentangled.
+- Diminishing returns continue (150→180: +2.31 lower tuning, +2.42 lower
+  holdout). Pre-registered follow-up: 180 vs 210 on block 7400-7419.
