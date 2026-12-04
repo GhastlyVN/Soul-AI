@@ -323,6 +323,30 @@ iteration, `train-seed=0`. Two arms: 5 iterations (repeatable rerun) and 15.
 - The winner is then confirmed on the still-unused block `6100-6119` with the
   same gate. If neither arm beats A, keep the current best and record it.
 
+### Result: 15 iterations win and confirm
+
+| comparison (block `6000-6019`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 5 iterations vs A | -92.44 | -90.64 | +1.81 | +1.30 | 20/20 |
+| 15 iterations vs A | -92.44 | -86.57 | +5.88 | +3.92 | 20/20 |
+| 15 vs 5 iterations | -90.64 | -86.57 | +4.07 | +2.60 | 20/20 |
+
+The 15-iteration arm wins the pre-registered selection and was confirmed on
+the fresh block `6100-6119`: A -79.22, PG15 -73.82, paired **+5.40**, bootstrap
+lower **+3.66**, 20/20 wins.
+
+The first five seeded iterations reproduce the 5-iteration run's loss history
+exactly (same `train-seed`, same data), so the seeded pipeline is repeatable.
+
+### Follow-up: 15 vs 30 iterations (pre-registered)
+
+- Train 30 iterations with the same recipe and seeds; the first 15 are
+  identical to PG15, so this isolates the extra 15.
+- Tuning block `6200-6219` (never used). Gate: paired bootstrap lower bound of
+  `PG30 - PG15 > 0`.
+- If the gate passes, confirm on the still-unused block `6300-6319`; otherwise
+  keep PG15.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
