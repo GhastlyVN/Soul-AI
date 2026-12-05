@@ -73,7 +73,9 @@ class ModelConfig:
     action_repeat_penalty: float = 0.3
     # Trong so cua value head trong diem so lap ke hoach. 0.0 giu nguyen
     # planner cu (chi thuong truoc mat); > 0 them gamma * V(s') de uoc
-    # luong hau qua dai han thay vi chi mot buoc.
+    # luong hau qua dai han. Do do tren 2 train seed, w=2 thang w=0 tren
+    # cac block moi (docs/PLAN_VALUE_RESULTS.md); default giu 0.0 de tuong
+    # thich nguoc.
     plan_value_weight: float = 0.0
     # Moi truong va replay luu hanh dong DA clip vao mien hop le. Planner
     # phai cham diem dung hanh dong do, neu khong no co the chon mot hanh
