@@ -154,6 +154,22 @@ def _validate_observation_field_paths(fields: Sequence[str]) -> None:
         seen.add(field)
 
 
+def _parse_integral_label(value: Any, name: str, *, binary: bool = False):
+    """Parse episode/terminal labels without silently truncating fractional values."""
+    if value is None or value == '':
+        return None
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(f'{name} must be an integer-valued label') from error
+    if not math.isfinite(numeric) or not numeric.is_integer():
+        raise ValueError(f'{name} must be an integer-valued label')
+    parsed = int(numeric)
+    if binary and parsed not in (0, 1):
+        raise ValueError(f'{name} must be binary (0 or 1)')
+    return parsed
+
+
 def _group(rows: List[Dict[str, str]], action_dim: int, goal_dim: int,
            keys: Sequence[str]) -> List[Dict[str, Any]]:
     """Tach cac dong thanh tung episode."""
@@ -169,7 +185,8 @@ def _group(rows: List[Dict[str, str]], action_dim: int, goal_dim: int,
     prev_ep = None
 
     for row in rows:
-        ep_id = row.get('ep')
+        ep_id = _parse_integral_label(row.get('ep'), 'ep')
+        done_value = _parse_integral_label(row.get('done', 0) or 0, 'done', binary=True)
         # Doi so thu tu episode, HOAC gap dong → bat dau episode moi.
         if prev_ep is not None and ep_id is not None and ep_id != prev_ep:
             episodes.append(cur)
@@ -182,7 +199,7 @@ def _group(rows: List[Dict[str, str]], action_dim: int, goal_dim: int,
         cur['obs'].append(_nest(row, skip))
         cur['act'].append(_to_action(row, action_dim))
         cur['rew'].append(float(row.get('reward', 0.0) or 0.0))
-        cur['done'].append(int(float(row.get('done', 0) or 0)))
+        cur['done'].append(done_value if done_value is not None else 0)
 
     if cur['obs']:
         episodes.append(cur)
