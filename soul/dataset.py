@@ -48,6 +48,7 @@ Moi phan giong `obs__` bien se ghep vao mot dict quan sat chung.
 
 import argparse
 import csv
+from decimal import Decimal, InvalidOperation
 import io
 import math
 import os
@@ -159,10 +160,10 @@ def _parse_integral_label(value: Any, name: str, *, binary: bool = False):
     if value is None or value == '':
         return None
     try:
-        numeric = float(value)
-    except (TypeError, ValueError, OverflowError) as error:
+        numeric = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError) as error:
         raise ValueError(f'{name} must be an integer-valued label') from error
-    if not math.isfinite(numeric) or not numeric.is_integer():
+    if not numeric.is_finite() or numeric != numeric.to_integral_value():
         raise ValueError(f'{name} must be an integer-valued label')
     parsed = int(numeric)
     if binary and parsed not in (0, 1):
