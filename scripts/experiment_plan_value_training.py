@@ -76,7 +76,7 @@ def train(seed, episodes, weight, plan_samples=0):
     return soul, rewards
 
 
-def evaluate(soul, weight, seeds, steps=200):
+def evaluate(soul, weight, seeds, steps=200, deterministic=False):
     soul.cfg.model.plan_value_weight = float(weight)
     out = []
     for index, seed in enumerate(seeds):
@@ -91,7 +91,7 @@ def evaluate(soul, weight, seeds, steps=200):
         obs = env._obs()
         total = 0.0
         for _ in range(steps):
-            action = soul.act(obs, deterministic=False)
+            action = soul.act(obs, deterministic=deterministic)
             obs, reward, done, _ = env.step(action)
             total += float(reward)
             if done:
@@ -142,6 +142,7 @@ def main():
                              args.plan_samples)
     base_0 = evaluate(base, 0.0, seeds)
     base_w = evaluate(base, args.weight, seeds)
+    base_policy = evaluate(base, 0.0, seeds, deterministic=True)
 
     variant, variant_train = train(args.train_seed, args.train_episodes,
                                    args.weight, args.plan_samples)
@@ -159,6 +160,7 @@ def main():
 
     variant_0 = evaluate(variant, 0.0, seeds)
     variant_w = evaluate(variant, args.weight, seeds)
+    variant_policy = evaluate(variant, 0.0, seeds, deterministic=True)
 
     payload = {
         'train_seed': args.train_seed,
@@ -172,15 +174,19 @@ def main():
         'base_train_last20_mean': float(np.mean(base_train[-20:])),
         'variant_train_last20_mean': float(np.mean(variant_train[-20:])),
         'comparisons': [
-            compare('policy_only (base0 -> variant0)', base_0, variant_0),
-            compare('planner_only (base0 -> basew)', base_0, base_w),
-            compare('planner_only (variant0 -> variantw)', variant_0, variant_w),
+            compare('eval planner w0 (base0 -> variant0)', base_0, variant_0),
+            compare('planner free policy (base -> variant)',
+                    base_policy, variant_policy),
+            compare('planner w (base0 -> basew)', base_0, base_w),
+            compare('planner w (variant0 -> variantw)', variant_0, variant_w),
             compare('combined (base0 -> variantw)', base_0, variant_w),
         ],
         'base_0': base_0,
         'base_w': base_w,
+        'base_policy': base_policy,
         'variant_0': variant_0,
         'variant_w': variant_w,
+        'variant_policy': variant_policy,
         'wall_seconds': round(time.time() - t0, 1),
     }
     print(json.dumps(payload, indent=2))

@@ -609,6 +609,24 @@ corr(a,x) +0.310, corr(a,v) -0.897, partial(a,x|v) +0.124; PG210 reaches
 position feedback is essentially at a plateau; the extra 30 iterations no
 longer buy a meaningfully stronger controller.
 
+## Train-time value term (pre-registered)
+
+Everything above changes the planner at inference time only. This experiment
+asks whether **training** with `plan_value_weight=2` beats training with `0`
+when both arms start from the same initialization and are evaluated on the same
+fresh block.
+
+- Script: `scripts/experiment_plan_value_training.py`; train seed `2`, 100
+  episodes, default model and planner (`plan_samples=96`, clip on). Both arms
+  share the torch seed and environment-seed stream.
+- Primary comparison: evaluate with the planner at `w=0` (same scoring rule for
+  both arms; isolates the learned model/policy) on fresh seeds `9800-9819`,
+  paired bootstrap lower bound `> 0`.
+- Secondary comparisons: planner-free policy (deterministic actions) and
+  planner at `w=2`.
+- If the primary gate passes, confirm on a second fresh block `9820-9839`;
+  otherwise keep `plan_value_weight=0.0` and record the negative result.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
