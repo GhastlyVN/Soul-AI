@@ -785,6 +785,27 @@ one frozen checkpoint. The training-time optimum can differ.
 - Running seed 4 (`w=1` vs `w=2`) on the Codespace now; one heavy job at a time
   on 2 cores.
 
+### Result (seed 4, `9900-9919`): `w=2` beats `w=1` on planner and training; policy-only is inconclusive
+
+| arm (seed 4) | train last-20 | planner `w=0` | planner own `w` | planner-free policy |
+|---|---:|---:|---:|---:|
+| `w=0` | -102.04 | -65.79 | -65.79 | -38.17 |
+| `w=1` | -83.50 | -72.75 | -60.55 | -43.60 |
+| `w=2` | **-67.06** | **-38.07** | **-36.08** | **-37.86** |
+
+- Primary pre-registered gate `(w=2 - w=1)` on planner-free policy: `+5.74`,
+  bootstrap lower **-9.68** (5/20 wins) — inconclusive (mean favors `w=2` due
+  to tail episodes in `w=1`, lower bound does not clear `0`).
+- With the planner on: `w=2` beats `w=1` by **+34.67** (lower **+14.75**,
+  17/20) under `w=0`, and **+24.47** (lower **+16.74**, 20/20) at each arm's
+  own `w`.
+- Also serves as a third independent seed for `w=2` vs `w=0`: planner `w=0`
+  **+27.72** (lower **+16.20**, 18/20), combined **+29.71** (lower **+17.26**,
+  20/20), planner-free `+0.31` (lower -7.82). `w=1` does **not** beat `w=0` on
+  `9900-9919` (`-6.96` planner, `-5.43` policy), so `w=1` is not adopted.
+- Secondary arm (`w=4` vs `w=2`, train seed 5, block `9920-9939`) is now running
+  on the Codespace.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner does not

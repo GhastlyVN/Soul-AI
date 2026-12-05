@@ -264,3 +264,10 @@ ollout and 	rain in
   w=2 -17.19 (+6.09, lower +1.58, 16/20); train seed 3 w=2 -14.92 (+8.36,
   lower +5.77, 19/20). Both lower bounds positive: the train-time w=2
   checkpoints beat PG210 on a paired fresh block, not just cross-block.
+
+- Ran training-time weight sweep seed 4 (w=1 vs w=2, eval 9900-9919). On
+  planner-free policy, w=2 vs w=1 is +5.74 (lower -9.68, 5/20; inconclusive),
+  but w=2 beats w=1 with the planner on (+34.67, lower +14.75 under w=0; +24.47,
+  lower +16.74 at own w) and improves train last-20 (-102.04 -> -83.50 ->
+  -67.06). w=2 also beats w=0 on this third seed (+27.72, lower +16.20 under
+  w=0; +29.71, lower +17.26 combined), while w=1 does not beat w=0 (-6.96).
