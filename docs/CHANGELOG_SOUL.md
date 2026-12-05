@@ -191,3 +191,11 @@ ollout and 	rain in
   well disentangled.
 - Diminishing returns continue (150â†’180: +2.31 lower tuning, +2.42 lower
   holdout). Pre-registered follow-up: 180 vs 210 on block 7400-7419.
+
+# 2026-12-05 — Diagnostic consistency + PG regression tests
+
+- `soul/plan.py` `check_filter` now feeds the environment-applied (clipped)
+  action back via `applied_action`, matching the evaluators. This is a
+  diagnostic-only fix; it does not change any measured policy result.
+- Added PG rollout/train regression tests (one row per step, finite returns,
+  policy parameters actually move). Targeted run: 2 passed.
