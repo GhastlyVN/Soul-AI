@@ -594,8 +594,8 @@ def read_npz(path: str, action_dim: int, goal_dim: int) -> List[Dict[str, Any]]:
             rows = []
             for i in range(n):
                 row: Dict[str, str] = {
-                    'ep': str(int(ep_ids[i])),
-                    'done': str(int(dones[i])),
+                    'ep': str(ep_ids[i]),
+                    'done': str(dones[i]),
                     'reward': str(float(rews[i])),
                 }
                 for j in range(act.shape[1]):
