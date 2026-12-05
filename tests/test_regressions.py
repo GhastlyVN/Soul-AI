@@ -1630,7 +1630,7 @@ class DatasetLabelValidationTests(unittest.TestCase):
 
         path = Path(tempfile.mkdtemp()) / 'fractional-ep.csv'
         path.write_text(
-            'ep,done,reward,a0,x\\n0,0,0.0,0.0,1.0\\n0.9,1,0.0,0.0,2.0\\n',
+            'ep,done,reward,a0,x\n0,0,0.0,0.0,1.0\n0.9,1,0.0,0.0,2.0\n',
             encoding='utf-8',
         )
         with self.assertRaisesRegex(ValueError, 'ep must be an integer-valued label'):
@@ -1643,7 +1643,7 @@ class DatasetLabelValidationTests(unittest.TestCase):
 
         path = Path(tempfile.mkdtemp()) / 'fractional-done.csv'
         path.write_text(
-            'ep,done,reward,a0,x\\n0,0.5,0.0,0.0,1.0\\n',
+            'ep,done,reward,a0,x\n0,0.5,0.0,0.0,1.0\n',
             encoding='utf-8',
         )
         with self.assertRaisesRegex(ValueError, 'done must be an integer-valued label|done must be binary'):
