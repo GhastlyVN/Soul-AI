@@ -93,9 +93,11 @@ version:
   is unchanged for backward compatibility.
 - **Planning still does not teach the policy online.** Planner distillation is
   implemented and measured **offline** (see `docs/PLAN_VALUE_RESULTS.md`):
-  policy-only return improves by +137.54 on a fresh holdout, lower +78.69. What
-  is still missing is a measured result for `plan_distill_weight > 0` during
-  training; the flag defaults to `0.0`.
+  policy-only return improves by +137.54 on a fresh holdout, lower +78.69.
+  Online training with `plan_distill_weight=1.0` **was measured on train seed
+  2 and failed**: train return last-20 -110.42 → -173.29; planner-free policy
+  on `7600-7619` -64.64 → -92.65, paired **-28.01**, lower **-38.05**, 1/20
+  wins. Default `plan_distill_weight=0.0` stays.
 - **Imagination used to roll unclipped continuous actions.** `imagine.py` now
   clips imagined actions to `[-1, 1]`, matching the applied actions stored in
   replay. This changes training and its effect has **not** been measured; it is

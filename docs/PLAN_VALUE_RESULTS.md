@@ -672,8 +672,14 @@ stores the continuous action it chose and `trainer` adds
   `7600-7619` (never used), paired bootstrap lower bound `> 0`.
 - Secondary comparisons: planner at `w=0`; train-time world-model losses must
   not regress visibly.
-- If the gate passes, confirm on `7640-7659`; otherwise keep the default
-  `plan_distill_weight=0.0` and record the negative result.
+- **Gate FAILED (recorded negative result).** Train return last-20:
+  `-110.42` (base) → `-173.29` (variant) — the variant trains worse.
+  Planner-free policy on `7600-7619`: `-64.64 → -92.65`, paired **-28.01**,
+  lower **-38.05**, 1/20 wins. Planner at `w=0`: `-121.05 → -157.02`,
+  **-35.97**, lower **-56.87**, 0/20. The distill target pulled the policy
+  toward the (weak, frozen) planner and degraded it; offline distillation on a
+  frozen checkpoint is not the same as online distillation during training.
+  Keeping the default `plan_distill_weight=0.0`.
 
 ## Action-offset calibration (exploratory tuning, pre-registered confirm)
 
