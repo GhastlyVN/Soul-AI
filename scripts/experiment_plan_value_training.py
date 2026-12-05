@@ -57,13 +57,14 @@ def build_cfg():
     return cfg
 
 
-def train(seed, episodes, weight, plan_samples=0):
+def train(seed, episodes, weight, plan_samples=0, distill_weight=0.0):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     cfg = build_cfg()
     if plan_samples > 0:
         cfg.model.plan_samples = int(plan_samples)
     cfg.model.plan_value_weight = float(weight)
+    cfg.model.plan_distill_weight = float(distill_weight)
     soul = Soul(cfg)
     env = PendulumEnv()
     rewards = []
@@ -71,8 +72,9 @@ def train(seed, episodes, weight, plan_samples=0):
         result = run_episode(soul, env, rng, train=True)
         rewards.append(float(result['total_reward']))
         if (episode + 1) % 10 == 0:
-            print(f'[train w={weight}] {episode + 1}/{episodes} '
-                  f'reward={rewards[-1]:.2f}', flush=True)
+            print(f'[train w={weight} d={distill_weight}] '
+                  f'{episode + 1}/{episodes} reward={rewards[-1]:.2f}',
+                  flush=True)
     return soul, rewards
 
 
@@ -129,6 +131,8 @@ def main():
     ap.add_argument('--eval-episodes', type=int, default=30)
     ap.add_argument('--eval-seed-offset', type=int, default=9000)
     ap.add_argument('--weight', type=float, default=1.0)
+    ap.add_argument('--distill-weight', type=float, default=0.0,
+                    help='Online planner-distillation weight (variant arm only).')
     ap.add_argument('--plan-samples', type=int, default=0,
                     help='Override cfg.model.plan_samples (0 keeps default).')
     ap.add_argument('--checkpoint-dir', type=str, default='')
@@ -145,15 +149,18 @@ def main():
     base_policy = evaluate(base, 0.0, seeds, deterministic=True)
 
     variant, variant_train = train(args.train_seed, args.train_episodes,
-                                   args.weight, args.plan_samples)
+                                   args.weight, args.plan_samples,
+                                   args.distill_weight)
 
     base_checkpoint = variant_checkpoint = ''
     if args.checkpoint_dir:
         out_dir = Path(args.checkpoint_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         base_checkpoint = str(out_dir / f'plan_value_train{args.train_seed}_w0.pt')
-        variant_checkpoint = str(
-            out_dir / f'plan_value_train{args.train_seed}_w{args.weight:g}.pt')
+        variant_name = f'plan_value_train{args.train_seed}_w{args.weight:g}'
+        if args.distill_weight > 0:
+            variant_name += f'_d{args.distill_weight:g}'
+        variant_checkpoint = str(out_dir / f'{variant_name}.pt')
         base.save(base_checkpoint)
         variant.save(variant_checkpoint)
         print(f'[saved] {base_checkpoint} {variant_checkpoint}', flush=True)
@@ -171,6 +178,7 @@ def main():
         'eval_episodes': args.eval_episodes,
         'eval_seed_offset': args.eval_seed_offset,
         'weight': args.weight,
+        'distill_weight': args.distill_weight,
         'base_train_last20_mean': float(np.mean(base_train[-20:])),
         'variant_train_last20_mean': float(np.mean(variant_train[-20:])),
         'comparisons': [

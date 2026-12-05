@@ -627,6 +627,26 @@ fresh block.
 - If the primary gate passes, confirm on a second fresh block `9820-9839`;
   otherwise keep `plan_value_weight=0.0` and record the negative result.
 
+## Online planner distillation (pre-registered)
+
+Offline distillation (recipe A) improved the planner-free policy on a frozen
+checkpoint, but `ModelConfig.plan_distill_weight` has never been measured during
+training. The code path already exists: when the flag is `> 0`, `plan_action`
+stores the continuous action it chose and `trainer` adds
+`d * MSE(policy_mean, planner_action)` on replay rows that carry a target.
+
+- Script: `scripts/experiment_plan_value_training.py --weight 0
+  --distill-weight 1`.
+- Arms: `(w=0, d=0)` versus `(w=0, d=1.0)`, train seed `2`, 100 episodes,
+  identical initialization and environment-seed stream. One pre-registered
+  value of `d`, no sweep.
+- Primary comparison: planner-free deterministic policy on fresh seeds
+  `7600-7619` (never used), paired bootstrap lower bound `> 0`.
+- Secondary comparisons: planner at `w=0`; train-time world-model losses must
+  not regress visibly.
+- If the gate passes, confirm on `7640-7659`; otherwise keep the default
+  `plan_distill_weight=0.0` and record the negative result.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
