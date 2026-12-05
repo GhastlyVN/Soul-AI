@@ -1851,3 +1851,43 @@ class PlanValueBootstrapTests(unittest.TestCase):
         after = self._batch_policy_mean(soul, batch)
 
         self.assertGreater(after, before + 0.1)
+
+class PolicyGradientFineTuneTests(unittest.TestCase):
+    def _make_soul(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 4
+        cfg.train.seq_len = 4
+        return Soul(cfg)
+
+    def test_rollout_has_one_row_per_step_with_finite_returns(self):
+        from scripts.experiment_policy_gradient import rollout
+
+        rows, returns, total = rollout(self._make_soul(), seed=11, steps=4)
+        self.assertEqual(len(rows), len(returns))
+        self.assertTrue(0 < len(rows) <= 4)
+        self.assertTrue(np.isfinite(returns).all())
+        self.assertTrue(np.isfinite(total))
+
+    def test_train_moves_the_policy_and_reports_a_finite_loss(self):
+        import types
+
+        import torch
+
+        from scripts.experiment_policy_gradient import train
+
+        soul = self._make_soul()
+        before = [p.detach().clone()
+                  for p in soul.model.policy_head.parameters()]
+        args = types.SimpleNamespace(iterations=1, episodes=1, steps=3,
+                                     gamma=0.99, lr=1e-3, train_seed=0,
+                                     train_seed_offset=12000)
+        history = train(soul, args)
+        self.assertEqual(len(history), 1)
+        self.assertTrue(np.isfinite(history[0]))
+        after = list(soul.model.policy_head.parameters())
+        self.assertTrue(any(not torch.equal(a, b)
+                            for a, b in zip(before, after)))

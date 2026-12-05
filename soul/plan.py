@@ -78,8 +78,9 @@ def check_filter(soul, steps=40):
     for _ in range(steps):
         a = soul.act(env._obs(), deterministic=True)
         hs.append(soul._h.clone())
-        obs, r, done, _ = env.step(a)
-        soul.observe(obs, a, r, done)
+        obs, r, done, info = env.step(a)
+        soul.observe(obs, a, r, done,
+                     applied_action=info.get('applied_action'))
     d = torch.stack([(hs[i] - hs[0]).abs().mean() for i in range(1, len(hs))])
     print(f'  ||h_t - h_0|| trung binh sau 1 buoc : {float(d.mean()):.6f}')
     ok = float(d.mean()) > 1e-6
