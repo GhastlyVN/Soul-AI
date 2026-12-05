@@ -535,6 +535,11 @@ Post-hoc diagnostic (`9700-9709`, deterministic):
 | PG120 | -65.39 | +0.208 | -0.875 | +0.013 |
 | PG150 | -58.85 | +0.283 | -0.890 | +0.113 |
 | PG180 | -53.75 | +0.312 | -0.898 | +0.132 |
+| PG210 | -50.79 | +0.323 | -0.898 | +0.120 |
+
+The PG210 row was measured with `scripts/diagnose_policy_feedback.py`; on the
+same script PG180 re-runs at -54.10 / +0.310 / -0.897 / +0.124, so the two
+measurements agree within run noise.
 
 PG180 extends the trend: strongest position feedback yet (corr +0.312), partial
 correlation corr(a,x|v) clearly positive (+0.132), strongest velocity damping
@@ -555,6 +560,25 @@ likely to give still smaller returns.
 - If the gate passes, confirm on the still-unused block `7500-7519`; otherwise
   keep PG180 and treat this as the end of the "more iterations" direction.
 
+### Result: 210 iterations win, confirm, then the ladder ends
+
+| comparison (block `7400-7419`) | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| 210 iterations vs A | -87.24 | -40.80 | +46.45 | +30.51 | 20/20 |
+| 210 vs 180 iterations | -43.31 | -40.80 | +2.51 | +1.73 | 20/20 |
+
+Confirmed on the fresh block `7500-7519`: A -70.48, PG210 -35.25, paired
+**+35.24**, bootstrap lower **+23.89**, 20/20 wins; PG210 beats PG180 by
+**+2.07** (lower **+1.54**, 20/20) on the same block. PG210 is now the best
+measured policy and this was the last pre-registered step of the ladder.
+
+Post-hoc diagnostic on `9700-9709` with `scripts/diagnose_policy_feedback.py`
+(seed block and deterministic acting as before): PG180 re-runs at -54.10 with
+corr(a,x) +0.310, corr(a,v) -0.897, partial(a,x|v) +0.124; PG210 reaches
+-50.79 with +0.323, -0.898, +0.120. The gain over PG180 is real but small, and
+position feedback is essentially at a plateau; the extra 30 iterations no
+longer buy a meaningfully stronger controller.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
@@ -566,9 +590,10 @@ likely to give still smaller returns.
 - The distilled policy learns damping, not position control; see the diagnostic
   above. The effect may not transfer to tasks where reward depends on position
   rather than on not diverging.
-- Policy-gradient fine-tuning beats A on both a tuning and a fresh block, but by
-  a small margin (+2.78, lower +1.49 on the fresh block) and without adding
-  position feedback. It is measured on one checkpoint and one task.
+- Policy-gradient fine-tuning ends at 210 iterations (PG210). It beats A and
+  PG180 on tuning and fresh blocks, but the last step (180→210) is small
+  (+2.07, lower +1.54 on the fresh block) and the diagnostic shows position
+  feedback at a plateau. Measured on one checkpoint and one task.
 - The PG script freezes the value head as the baseline. A badly calibrated value
   head biases the advantage; training it is not measured.
 - The PG tuning draw predates `--train-seed`; only the saved checkpoint was

@@ -46,7 +46,7 @@ version:
   `docs/PLAN_VALUE_RESULTS.md`. Rollout
   (h=2,3) does not help. See `docs/PLAN_VALUE_RESULTS.md` for full numbers.
 - Policy-gradient fine-tuning on the real demo reward beats the distilled
-  policy by a consistent margin that grows with more iterations, up to 180:
+  policy by a consistent margin that grows with more iterations, up to 210:
   5 seeded iterations +1.81 (lower +1.30), 15 iterations +5.88 (lower +3.92)
   on tuning `6000-6019`; 15 beat 5 by +4.07 (lower +2.60). PG15 confirmed on
   the fresh block `6100-6119`: +5.40, lower +3.66, 20/20 wins. 30 iterations
@@ -67,10 +67,13 @@ version:
   on the fresh block. 180 iterations beat A by +36.21 (lower +22.56) on tuning
   `7200-7219` and confirmed on `7300-7319`: +38.95, lower +22.32, 20/20 wins;
   it also beats PG150 by +3.14 (lower +2.31) on tuning and +3.70 (lower +2.42)
-  on the fresh block. PG180 shows the strongest position feedback yet (corr
-  +0.312) with partial correlation corr(a,x|v) clearly positive (+0.132) —
-  position and velocity signals are well disentangled. Diminishing returns are
-  evident; further iterations likely give smaller gains.
+  on the fresh block. 210 iterations beat A by +46.45 (lower +30.51) on tuning
+  `7400-7419` and confirmed on `7500-7519`: +35.24, lower +23.89, 20/20 wins;
+  it also beats PG180 by +2.51 (lower +1.73) on tuning and +2.07 (lower +1.54)
+  on the fresh block. PG210 is the best measured policy. Its diagnostic
+  (corr(a,x) +0.323, corr(a,v) -0.898, partial +0.120) is only marginally
+  different from PG180 (+0.310, -0.897, +0.124), so position feedback is at a
+  plateau and the pre-registered "more iterations" ladder ends here.
 
 ## Remaining limitations (not fixed here)
 

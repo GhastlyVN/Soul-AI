@@ -199,3 +199,16 @@ ollout and 	rain in
   diagnostic-only fix; it does not change any measured policy result.
 - Added PG rollout/train regression tests (one row per step, finite returns,
   policy parameters actually move). Targeted run: 2 passed.
+
+# 2026-12-05 — PG budget: 210 iterations win, confirm, then the ladder ends
+
+- 210 PG iterations vs A on tuning 7400-7419: +46.45 (lower +30.51, 20/20);
+  vs PG180: +2.51 (lower +1.73, 20/20).
+- Confirmed on the fresh block 7500-7519: A -70.48, PG210 -35.25, paired
+  +35.24, lower +23.89, 20/20 wins; PG210 also beats PG180 by +2.07 (lower
+  +1.54, 20/20) on that block. PG210 is the best measured policy.
+- Diagnostic 9700-9709: PG180 -54.10 / corr(a,x) +0.310 / partial +0.124;
+  PG210 -50.79 / +0.323 / +0.120. The gain is small and position feedback is
+  at a plateau, so the pre-registered "more iterations" ladder ends here.
+- Added scripts/diagnose_policy_feedback.py (deterministic rollout; raw and
+  applied-action correlations; reproduces the PG180 diagnostic).
