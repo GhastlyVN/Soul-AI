@@ -1620,3 +1620,41 @@ class RewardStatsWarmupTests(unittest.TestCase):
 
         self.assertEqual(soul.trainer._reward_stats['mean'], 0.0)
         self.assertEqual(soul.trainer._reward_stats['std'], 1.0)
+
+
+class DatasetLabelValidationTests(unittest.TestCase):
+    def test_csv_rejects_fractional_episode_ids(self):
+        import tempfile
+        from pathlib import Path
+        from soul.dataset import read_csv
+
+        path = Path(tempfile.mkdtemp()) / 'fractional-ep.csv'
+        path.write_text(
+            'ep,done,reward,a0,x\\n0,0,0.0,0.0,1.0\\n0.9,1,0.0,0.0,2.0\\n',
+            encoding='utf-8',
+        )
+        with self.assertRaisesRegex(ValueError, 'ep must be an integer-valued label'):
+            read_csv(str(path), action_dim=1, goal_dim=0)
+
+    def test_csv_rejects_non_binary_done(self):
+        import tempfile
+        from pathlib import Path
+        from soul.dataset import read_csv
+
+        path = Path(tempfile.mkdtemp()) / 'fractional-done.csv'
+        path.write_text(
+            'ep,done,reward,a0,x\\n0,0.5,0.0,0.0,1.0\\n',
+            encoding='utf-8',
+        )
+        with self.assertRaisesRegex(ValueError, 'done must be an integer-valued label|done must be binary'):
+            read_csv(str(path), action_dim=1, goal_dim=0)
+
+    def test_group_accepts_integer_valued_npz_labels(self):
+        from soul.dataset import _group
+
+        episodes = _group(
+            [{'ep': '2.0', 'done': '1.0', 'reward': '0', 'a0': '0.25', 'x': '1'}],
+            action_dim=1, goal_dim=0, keys=['ep', 'done', 'reward', 'a0', 'x'],
+        )
+        self.assertEqual(len(episodes), 1)
+        self.assertEqual(episodes[0]['done'], [1])
