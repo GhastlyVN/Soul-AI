@@ -1658,3 +1658,25 @@ class DatasetLabelValidationTests(unittest.TestCase):
         )
         self.assertEqual(len(episodes), 1)
         self.assertEqual(episodes[0]['done'], [1])
+
+    def test_npz_rejects_fractional_episode_ids_before_row_construction(self):
+        import tempfile
+        from pathlib import Path
+        from soul.dataset import read_npz
+
+        path = Path(tempfile.mkdtemp()) / 'fractional-ep.npz'
+        np.savez(path, action=np.zeros((2, 1), np.float32),
+                 ep=np.array([0.0, 0.9]), done=np.array([0, 1]))
+        with self.assertRaisesRegex(ValueError, 'ep must be an integer-valued label'):
+            read_npz(str(path), action_dim=1, goal_dim=0)
+
+    def test_npz_rejects_non_binary_done_before_row_construction(self):
+        import tempfile
+        from pathlib import Path
+        from soul.dataset import read_npz
+
+        path = Path(tempfile.mkdtemp()) / 'fractional-done.npz'
+        np.savez(path, action=np.zeros((1, 1), np.float32),
+                 ep=np.array([0]), done=np.array([0.5]))
+        with self.assertRaisesRegex(ValueError, 'done must be an integer-valued label|done must be binary'):
+            read_npz(str(path), action_dim=1, goal_dim=0)
