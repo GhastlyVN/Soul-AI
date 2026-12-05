@@ -774,14 +774,16 @@ one frozen checkpoint. The training-time optimum can differ.
 - Script: `scripts/experiment_plan_value_training.py --train-seed 4
   --train-episodes 100 --weight 2`, paired against the same script with
   `--weight 1` (train seed 4, same initialization and environment stream).
-- Secondary arm: `--weight 4` against `--weight 2` on train seed 5.
+- Secondary arm: `--weight 4` against `--weight 2` on train seed 5, fresh
+  seeds `9920-9939`.
 - Primary gate: policy-only deterministic return on fresh seeds `9900-9919`,
-  paired bootstrap lower bound of `(w=2 - w=1) > 0`.
+  paired bootstrap lower bound of `(w=2 - w=1) > 0` (and `(w=4 - w=2) > 0` on
+  `9920-9939` for the secondary arm).
 - If `w=1` wins instead, test `w=1` against `w=0` before changing the
   recommendation. If `w=4` beats `w=2`, test `w=4` against `w=2` on a second
   seed before adoption.
-- Not run until the online-distillation A/B finishes; one heavy job at a time on
-  the 2-core Codespace.
+- Running seed 4 (`w=1` vs `w=2`) on the Codespace now; one heavy job at a time
+  on 2 cores.
 
 ## Limits
 
