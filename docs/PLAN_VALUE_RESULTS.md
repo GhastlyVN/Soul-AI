@@ -760,6 +760,23 @@ confirmation blocks. The seed-2 margin is small (+1.58 lower) but positive; the
 seed-3 margin is larger. This replaces the earlier post-hoc cross-block
 comparison with a paired measurement.
 
+## Training-time weight sweep (pre-registered)
+
+The `w ∈ {0, 0.5, 1, 2, 4}` sweep selected `w=2`, but it changed the planner on
+one frozen checkpoint. The training-time optimum can differ.
+
+- Script: `scripts/experiment_plan_value_training.py --train-seed 4
+  --train-episodes 100 --weight 2`, paired against the same script with
+  `--weight 1` (train seed 4, same initialization and environment stream).
+- Secondary arm: `--weight 4` against `--weight 2` on train seed 5.
+- Primary gate: policy-only deterministic return on fresh seeds `9900-9919`,
+  paired bootstrap lower bound of `(w=2 - w=1) > 0`.
+- If `w=1` wins instead, test `w=1` against `w=0` before changing the
+  recommendation. If `w=4` beats `w=2`, test `w=4` against `w=2` on a second
+  seed before adoption.
+- Not run until the online-distillation A/B finishes; one heavy job at a time on
+  the 2-core Codespace.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner does not
