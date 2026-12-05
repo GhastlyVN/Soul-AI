@@ -212,3 +212,15 @@ ollout and 	rain in
   at a plateau, so the pre-registered "more iterations" ladder ends here.
 - Added scripts/diagnose_policy_feedback.py (deterministic rollout; raw and
   applied-action correlations; reproduces the PG180 diagnostic).
+
+# 2026-12-05 — Corrected-feedback clip ablation settles the clip question
+
+- Ran all planner variants on checkpoint plan_value_seed1.pt, seeds 9600-9619,
+  with applied-action feedback on every arm.
+- w0_clip vs w0_noclip: +23.86 (lower +12.08) — clip helps the baseline.
+- w2_clip vs w2_noclip: +15.36 (lower -3.22, 13/20) — positive point estimate
+  but not significant. The old "clip hurts with the value term" claim was a
+  raw-action-feedback artifact and is withdrawn.
+- Value term remains positive: w2_noclip +38.66 (lower +18.74) and w2_clip
+  +54.02 (lower +25.54) vs the baseline.
+- Rollout h=2,3 still gives no reliable gain.

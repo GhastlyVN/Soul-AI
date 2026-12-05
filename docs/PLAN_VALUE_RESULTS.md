@@ -140,6 +140,36 @@ or rollout are universally good or bad. The default config keeps
 `plan_clip_actions=True` and `plan_rollout=False` as a safe starting point for
 new training runs.
 
+### Corrected-feedback ablation (settles the clip question, seeds `9600-9619`)
+
+The ablation above fed the raw action back into the recurrence for the noclip
+arms, so its clip conclusions were not settled. The corrected run uses
+`--applied-action-feedback` on **every** arm, on the same checkpoint
+(`plan_value_seed1.pt`) and a fresh seed block `9600-9619`:
+
+| variant | mean | paired vs `w0_noclip` | lower | wins vs `w2_noclip` |
+|---|---:|---:|---:|---:|
+| `w0_noclip` (baseline) | -152.10 | — | — | 5/20 |
+| `w0_clip` | -128.24 | **+23.86** | **+12.08** | 7/20 |
+| `w1_noclip` | -113.34 | +38.76 | +16.76 | 4/20 |
+| `w2_noclip` | **-113.44** | **+38.66** | **+18.74** | — |
+| `w2_clip` | **-98.08** | **+54.02** | **+25.54** | 13/20 (+15.36, lower -3.22) |
+| `w2_clip_r2` | -104.08 | +48.02 | +18.68 | 10/20 (+9.36, lower -9.61) |
+| `w2_clip_r3` | -104.16 | +47.94 | +19.00 | 11/20 (+9.28, lower -9.89) |
+
+Conclusions from the corrected run:
+
+- **Clip helps the baseline**: `w0_clip` beats `w0_noclip` by +23.86, lower
+  +12.08. This confirms the earlier direction with the feedback bug removed.
+- **Clip does not hurt with the value term**: `w2_clip` is +15.36 mean vs
+  `w2_noclip` (13/20 wins), but the paired bootstrap lower is -3.22, so this
+  is a positive point estimate, not a significant win. The old "clip hurts
+  with the value term" result is reversed and was an artifact of raw-action
+  feedback in the noclip arms; do not cite it.
+- The value term stays positive with corrected feedback: `w2_noclip` +38.66
+  (lower +18.74) and `w2_clip` +54.02 (lower +25.54) vs the baseline.
+- Multi-step rollout (`h=2, 3`) still adds no reliable benefit over `w2_clip`.
+
 ## Offline planner distillation (frozen checkpoint)
 
 The planner picks among policy samples but never taught the policy. This
@@ -598,12 +628,11 @@ longer buy a meaningfully stronger controller.
   head biases the advantage; training it is not measured.
 - The PG tuning draw predates `--train-seed`; only the saved checkpoint was
   confirmed on the fresh block.
-- The earlier "clip hurts with the value term" ablation used raw-action
-  feedback for the noclip arms, so that conclusion is **not settled**. Under
-  corrected feedback on seeds `8600-8619`, `w=2` clipped (-118.74) beat `w=2`
-  noclip (-163.39), but that is not a paired clip ablation on the same seed
-  block. A corrected ablation was started on `9600-9619` and stopped because the
-  machine ran out of RAM; no completed result exists, so do not cite one.
+- The corrected clip ablation (seeds `9600-9619`, applied-action feedback on
+  every arm) is complete: clip helps at `w=0` (+23.86, lower +12.08) and does
+  not hurt at `w=2` (+15.36, lower -3.22, 13/20; not significant). The earlier
+  "clip hurts with the value term" result came from raw-action feedback in the
+  noclip arms and is not supported by the corrected run.
 - One checkpoint. Run 2 tested `w = 1.0` on its gate seeds; the later sweep and
   fresh block tested `w ∈ {0, 0.5, 1, 2, 4}` on the same checkpoint, so there is
   no multi-checkpoint evidence.

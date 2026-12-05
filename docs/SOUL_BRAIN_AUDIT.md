@@ -39,12 +39,12 @@ version:
   -67.67, paired mean +27.93, bootstrap 95% lower +10.29 (12/20 wins).
   A second fresh block `9200-9219` replicated the effect: baseline -230.23,
   `w=2` -158.63, paired mean +71.60, lower +44.32 (17/20 wins).
-- Clip's baseline gain (+21.55, lower +9.16) is **not settled**: that ablation
-  fed the raw action back into the recurrence for the noclip arms. The "clip
-  hurts with the value term" result has the same defect. A corrected ablation
-  stopped after RAM exhaustion with no result. See the caveat in
-  `docs/PLAN_VALUE_RESULTS.md`. Rollout
-  (h=2,3) does not help. See `docs/PLAN_VALUE_RESULTS.md` for full numbers.
+- Corrected-feedback ablation (seed block `9600-9619`, checkpoint
+  `plan_value_seed1.pt`): clip helps the baseline (+23.86, lower +12.08) and
+  does **not** hurt with the value term (+15.36 vs noclip, lower -3.22; 13/20,
+  not significant). The old "clip hurts with the value term" result was an
+  artifact of raw-action feedback in the noclip arms. Rollout (h=2,3) still
+  does not help. See `docs/PLAN_VALUE_RESULTS.md`.
 - Policy-gradient fine-tuning on the real demo reward beats the distilled
   policy by a consistent margin that grows with more iterations, up to 210:
   5 seeded iterations +1.81 (lower +1.30), 15 iterations +5.88 (lower +3.92)
