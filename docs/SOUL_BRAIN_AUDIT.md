@@ -101,9 +101,24 @@ version:
   into the recurrence. `evaluate_planner(..., use_applied=True)` and the demo
   now feed the applied action. The distillation effect survived the correction
   unchanged; historical noclip planner numbers are suspect.
-- **Training with `plan_value_weight > 0` is unmeasured.** The two-arm
-  train-time A/B was started and stopped because the machine has 4 GB RAM and
-  began paging heavily; no result exists. Do not claim a training benefit.
+- **Training with `plan_value_weight > 0` was unmeasured until now.** It has
+  since been measured on the Codespace (`scripts/experiment_plan_value_training`,
+  train seed 2, 100 episodes, 2 cores / 7 GB). Training with `w=2` beats `w=0`
+  on fresh seeds `9800-9819`: planner `w=0` -84.35 -> -46.37, paired +37.99,
+  lower +25.72, 20/20; planner-free -35.76 -> -23.42, +12.34, lower +4.45.
+  Confirmed on `9820-9839`: +30.67 (lower +19.53) planner, +9.38 (lower +4.58)
+  planner-free. A second train seed (`9840-9879`) is pre-registered to check the
+  seed-2 result is not a lucky initialization.
+- **The real policy defect is a constant action offset, not weak position
+  feedback.** Fitting the saved policies as `a ~ 1 + x + v` shows a large
+  negative intercept (`-0.32` PG210, `-0.37` A) that moves the resting point to
+  `x ~ a/2`. Subtracting the calibrated mean action improves PG210 by +5.39
+  (lower +1.13) on `7810-7829` and +5.98 (lower +2.55, 16/20) on the
+  confirmatory block `7830-7849`. Training with `w=2` already removes it: the
+  seed-2 `w=2` checkpoint fits `+0.13 -0.656x -0.704v`, close to LQR
+  `-0.194x -0.743v`, and scores -35.84 vs -50.59 for PG210 on `9700-9709`.
+  The pendulum reward is `-(x^2 + 0.1 v^2)`, so velocity damping is nearly
+  optimal; "weak position feedback" was never the main lever.
 - **One checkpoint.** All planner tests use `results/plan_value_seed1.pt`
   (train seed 1, 60 episodes, train last-20 return -174.25). It is a weak
   policy; the effect may differ on a stronger or differently trained model.
@@ -114,15 +129,16 @@ version:
 
 ## What would move the needle next
 
-1. Train two arms (`w=0` vs the selected `w`) from the same seed, then
-   cross-evaluate on fresh seeds. Needs roughly 1–2 hours and enough RAM.
+1. Replicate the train-time `w=2` A/B on a second train seed (pre-registered
+   `9840-9879`, confirm `9860-9879`). Seed 2 passed decisively; change the
+   default only if the replicate passes.
 2. Add goal conditioning to reward/continue heads with a new checkpoint format,
    then retrain and compare.
 3. Train with `plan_distill_weight > 0` and check that the offline gain does
    not degrade the world model or the value head. Offline distillation is
    already measured; online is not.
-4. Give the distilled policy position feedback: a longer-horizon target or a
-   better value head. The diagnostic shows it learned damping only. REINFORCE
-   fine-tuning was tried and adds a small return gain but still no position
-   feedback, so the next attempt should target the value baseline or the
-   training signal, not more imitation.
+4. Remove the constant action offset at the source (training), not only by
+   calibration. The seed-2 `w=2` checkpoint already fits an offset near zero;
+   verify whether that holds across seeds, or add an explicit bias penalty.
+   Do not chase position feedback: the reward makes damping near-optimal and
+   the diagnostic shows position feedback at a plateau.

@@ -627,6 +627,32 @@ fresh block.
 - If the primary gate passes, confirm on a second fresh block `9820-9839`;
   otherwise keep `plan_value_weight=0.0` and record the negative result.
 
+### Result: training with the value term wins, on tuning and confirmation
+
+Measured on tuning block `9800-9819` (20 episodes, two arms trained from the
+same seed):
+
+| comparison | base | variant | paired | lower | wins |
+|---|---:|---:|---:|---:|---:|
+| planner `w=0` (primary) | -84.35 | **-46.37** | **+37.99** | **+25.72** | 20/20 |
+| planner-free policy | -35.76 | **-23.42** | **+12.34** | **+4.45** | 19/20 |
+| planner `w=2` on the base | -84.35 | -49.36 | +34.99 | +24.44 | 20/20 |
+| planner `w=2` on the variant | -46.37 | -36.12 | +10.25 | +3.18 | 16/20 |
+| combined (base `w=0` → variant `w=2`) | -84.35 | -36.12 | +48.24 | +29.73 | 20/20 |
+
+Confirmed on the fresh block `9820-9839`: planner `w=0` -88.07 → -57.40,
+paired **+30.67**, lower **+19.53**, 20/20 wins; planner-free policy -40.17 →
+-30.79, **+9.38**, lower **+4.58**, 19/20; combined **+41.79**, lower **+25.90**.
+The training return also improved (last-20 mean -110.42 → -71.98).
+
+Post-hoc diagnostic (`scripts/analyze_policy_gains.py`, block `9700-9709`, 10
+episodes, not a gate): the `w=2` checkpoint acts as a near-LQR linear
+controller with a fitted mean raw action of `+0.13` and gains
+`-0.656*x -0.704*v` (LQR is `-0.194*x -0.743*v`); it scores -35.84. The `w=0`
+checkpoint keeps a `+0.35` offset and weaker damping (-44.16). So training with
+the value term also removes the constant action offset that the distilled
+policies carried.
+
 ## Online planner distillation (pre-registered)
 
 Offline distillation (recipe A) improved the planner-free policy on a frozen
@@ -665,12 +691,28 @@ calibration block. It is a calibration of the saved policy, not a retrain.
   calibration block and correction, paired bootstrap lower bound `> 0`. If it
   fails, the effect is block-specific and is not used. If it passes, the offset
   is a real defect worth fixing in training, not only at evaluation.
+- Confirmation passed: base `-40.37`, corrected `-34.40`, paired **+5.98**,
+  lower **+2.55**, 16/20 wins on `7830-7849`. The constant offset is a real
+  defect, and training with `plan_value_weight=2` already removes it (see the
+  train-time result: fitted offset `+0.13` vs `+0.35`).
+
+## Replicating the train-time value result (pre-registered)
+
+The seed-2 result may be a lucky initialization. Before changing the default,
+replicate the same A/B on a second training seed.
+
+- Train seed `3`, 100 episodes, otherwise identical to the seed-2 run.
+- Primary comparison: planner at `w=0` on fresh seeds `9840-9859`, paired
+  bootstrap lower bound `> 0`.
+- Secondary: planner-free policy, and train last-20 return must not regress.
+- If it passes, confirm on `9860-9879`; only then consider changing the default
+  `plan_value_weight` from `0.0` to `2.0`.
 
 ## Limits
 
-- Planner-only acting with a frozen policy trained by the old planner. It does
-  **not** measure training with `w > 0`, so it says nothing about whether
-  enabling the term during learning helps or hurts.
+- Planner-only acting with a frozen policy trained by the old planner does not
+  say whether enabling the value term during learning helps; that is now
+  measured separately above (train-time A/B, seeds `2` and `3`).
 - Offline distillation is measured on one weak checkpoint and only at inference
   time. Training a model with `plan_distill_weight > 0` is **not** measured;
   the flag defaults to `0.0` until that A/B is possible.

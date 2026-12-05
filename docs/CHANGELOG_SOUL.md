@@ -224,3 +224,28 @@ ollout and 	rain in
 - Value term remains positive: w2_noclip +38.66 (lower +18.74) and w2_clip
   +54.02 (lower +25.54) vs the baseline.
 - Rollout h=2,3 still gives no reliable gain.
+
+# 2026-12-05 - Train-time value term wins; constant action offset is the real defect
+
+- Ran the two-arm train-time A/B on the Codespace (train seed 2, 100 episodes,
+  `scripts/experiment_plan_value_training`). Training with `plan_value_weight=2`
+  beats `0` on tuning seeds 9800-9819: planner `w=0` -84.35 -> -46.37, paired
+  +37.99, lower +25.72, 20/20 wins; planner-free -35.76 -> -23.42, paired +12.34,
+  lower +4.45, 19/20. Training return last-20 -110.42 -> -71.98.
+- Confirmed on the fresh block 9820-9839: planner -88.07 -> -57.40, paired
+  +30.67, lower +19.53, 20/20; planner-free -40.17 -> -30.79, +9.38, lower
+  +4.58, 19/20; combined base `w=0` -> variant `w=2` +41.79, lower +25.90.
+- Added scripts/analyze_policy_gains.py (rolls a checkpoint, fits `a ~ 1+x+v`,
+  simulates the fitted controller, LQR and velocity-only). On 9700-9709 the
+  w=2 checkpoint acts near LQR (+0.13 -0.656x -0.704v, return -35.84) while
+  PG210 keeps a -0.32 offset (-50.59). The pendulum reward makes velocity
+  damping near-optimal, so "weak position feedback" is not the main defect.
+- Added scripts/eval_bias_correction.py. Subtracting the calibrated mean raw
+  action improves PG210 by +5.39 (lower +1.13) on 7810-7829 and +5.98
+  (lower +2.55, 16/20) on the confirmatory block 7830-7849. The offset is real,
+  and training with `w=2` already fixes it.
+- Added scripts/diagnose_distill_targets.py; recipe A's teacher targets drift
+  from +2.70 to -0.47 because candidates are sampled around the training policy,
+  which is how the offset enters the distilled checkpoint.
+- Pre-registered a second train seed (3) for the value term: gate 9840-9859,
+  confirm 9860-9879. Default `plan_value_weight` stays 0.0 until it passes.
