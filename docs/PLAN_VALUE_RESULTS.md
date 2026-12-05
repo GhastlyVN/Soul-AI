@@ -649,8 +649,10 @@ Post-hoc diagnostic (`scripts/analyze_policy_gains.py`, block `9700-9709`, 10
 episodes, not a gate): the `w=2` checkpoint acts as a near-LQR linear
 controller with a fitted mean raw action of `+0.13` and gains
 `-0.656*x -0.704*v` (LQR is `-0.194*x -0.743*v`); it scores -35.84. The `w=0`
-checkpoint keeps a `+0.35` offset and weaker damping (-44.16). So training with
-the value term also removes the constant action offset that the distilled
+checkpoint keeps a `+0.35` offset and weaker damping (-44.16). On train seed 3
+the `w=2` policy mean is -31.99 with fitted gains `-0.775*x -0.840*v` and offset
+`+0.14`; its fitted controller scores -36.17 against LQR's -36.55. So training
+with the value term also removes the constant action offset that the distilled
 policies carried.
 
 ## Online planner distillation (pre-registered)
