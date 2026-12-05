@@ -647,6 +647,25 @@ stores the continuous action it chose and `trainer` adds
 - If the gate passes, confirm on `7640-7659`; otherwise keep the default
   `plan_distill_weight=0.0` and record the negative result.
 
+## Action-offset calibration (exploratory tuning, pre-registered confirm)
+
+The gain analysis (`scripts/analyze_policy_gains.py`) found that the saved
+policies act like linear controllers with a large **constant negative offset**:
+PG210 mean raw action `-0.32`, A `-0.37`. At equilibrium the spring balances
+`a`, so the offset shifts the resting position to `x ~ a/2 ~ -0.16`, which is
+pure cost because the reward is symmetric.
+
+An eval-only correction subtracts the mean raw action measured on a disjoint
+calibration block. It is a calibration of the saved policy, not a retrain.
+
+- Calibration block `7800-7809` (10 deterministic episodes).
+- Exploratory tuning block `7810-7829` (20 episodes): base `-50.70`,
+  corrected `-45.31`, paired **+5.39**, bootstrap lower **+1.13**, 15/20 wins.
+- **Confirmatory gate (fixed before running):** block `7830-7849`, same
+  calibration block and correction, paired bootstrap lower bound `> 0`. If it
+  fails, the effect is block-specific and is not used. If it passes, the offset
+  is a real defect worth fixing in training, not only at evaluation.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner. It does
