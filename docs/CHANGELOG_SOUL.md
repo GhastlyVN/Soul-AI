@@ -249,3 +249,12 @@ ollout and 	rain in
   which is how the offset enters the distilled checkpoint.
 - Pre-registered a second train seed (3) for the value term: gate 9840-9859,
   confirm 9860-9879. Default `plan_value_weight` stays 0.0 until it passes.
+
+- Replicated the train-time value A/B on train seed 3 (same protocol).
+  Tuning 9840-9859: planner w=0 -44.25 -> -34.74, paired +9.51, lower +6.11,
+  20/20; planner-free +4.94, lower +3.28, 20/20. Confirm 9860-9879: planner
+  -87.17 -> -69.01, +18.16, lower +12.19, 20/20; planner-free +9.68, lower
+  +4.86, 20/20; combined +27.59, lower +18.08. The seed-3 w=2 checkpoint acts
+  near LQR (fitted controller -36.17 vs LQR -36.55 on 9700-9709).
+  plan_value_weight=2.0 is measured-better on two seeds; the library default
+  stays 0.0 for backward compatibility.

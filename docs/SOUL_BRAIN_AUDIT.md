@@ -107,8 +107,11 @@ version:
   on fresh seeds `9800-9819`: planner `w=0` -84.35 -> -46.37, paired +37.99,
   lower +25.72, 20/20; planner-free -35.76 -> -23.42, +12.34, lower +4.45.
   Confirmed on `9820-9839`: +30.67 (lower +19.53) planner, +9.38 (lower +4.58)
-  planner-free. A second train seed (`9840-9879`) is pre-registered to check the
-  seed-2 result is not a lucky initialization.
+  planner-free. Replicated on train seed 3: +9.51 (lower +6.11) on `9840-9859`,
+  confirmed +18.16 (lower +12.19) on `9860-9879`, 20/20 in every gate. The
+  seed-3 `w=2` checkpoint also acts near LQR (-36.17 vs LQR -36.55 on
+  `9700-9709`). Two seeds pass; `plan_value_weight=2.0` is measured-better,
+  default stays `0.0` for compatibility.
 - **The real policy defect is a constant action offset, not weak position
   feedback.** Fitting the saved policies as `a ~ 1 + x + v` shows a large
   negative intercept (`-0.32` PG210, `-0.37` A) that moves the resting point to

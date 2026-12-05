@@ -708,6 +708,24 @@ replicate the same A/B on a second training seed.
 - If it passes, confirm on `9860-9879`; only then consider changing the default
   `plan_value_weight` from `0.0` to `2.0`.
 
+### Result: the replicate also passes
+
+Train seed 3 (same protocol, fresh initialization), tuning block `9840-9859`:
+planner `w=0` -44.25 → -34.74, paired **+9.51**, lower **+6.11**, 20/20;
+planner-free -28.60 → -23.66, **+4.94**, lower **+3.28**, 20/20. Train last-20
+return -45.38 → -36.52. The effect is smaller than seed 2 but still clearly
+positive.
+
+Confirmed on `9860-9879`: planner -87.17 → -69.01, paired **+18.16**, lower
+**+12.19**, 20/20; planner-free -55.64 → -45.97, **+9.68**, lower **+4.86**,
+20/20; combined **+27.59**, lower **+18.08**. The `w=2` checkpoint from seed 3
+also acts near LQR on `9700-9709` (fitted controller -36.17; LQR -36.55),
+matching the seed-2 diagnostic. Two training seeds now pass the pre-registered
+gate on tuning and confirmation blocks, so `plan_value_weight=2.0` is the
+measured-better training setting. The library default stays `0.0` for backward
+compatibility until a maintainer chooses to flip it; every result here sets the
+weight explicitly.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner does not
