@@ -258,3 +258,9 @@ ollout and 	rain in
   near LQR (fitted controller -36.17 vs LQR -36.55 on 9700-9709).
   plan_value_weight=2.0 is measured-better on two seeds; the library default
   stays 0.0 for backward compatibility.
+
+- Added scripts/compare_checkpoints.py (paired policy-only rollouts of saved
+  checkpoints) and pre-registered block 9880-9899. PG210 -23.28; train seed 2
+  w=2 -17.19 (+6.09, lower +1.58, 16/20); train seed 3 w=2 -14.92 (+8.36,
+  lower +5.77, 19/20). Both lower bounds positive: the train-time w=2
+  checkpoints beat PG210 on a paired fresh block, not just cross-block.

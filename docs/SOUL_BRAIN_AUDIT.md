@@ -73,10 +73,11 @@ version:
   on the fresh block. PG210 is the best policy on the PG ladder. Its diagnostic
   (corr(a,x) +0.323, corr(a,v) -0.898, partial +0.120) is only marginally
   different from PG180 (+0.310, -0.897, +0.124), so position feedback is at a
-  plateau and the pre-registered "more iterations" ladder ends here. The train-time value checkpoints score better than PG210 on
-the same diagnostic block `9700-9709` (seed 2 `w=2` -35.84, seed 3 `w=2`
--31.99, PG210 -50.59); that is a post-hoc cross-block comparison, not a paired
-gate.
+  plateau and the pre-registered "more iterations" ladder ends here. The
+  train-time value checkpoints also beat PG210 on a paired fresh block
+  `9880-9899` (policy-only): PG210 -23.28, seed 2 `w=2` -17.19 (+6.09, lower
+  +1.58, 16/20), seed 3 `w=2` -14.92 (+8.36, lower +5.77, 19/20). That is a
+  paired gate, so the train-time `w=2` recipes are better than PG210.
 
 ## Remaining limitations (not fixed here)
 

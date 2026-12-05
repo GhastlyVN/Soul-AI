@@ -728,6 +728,38 @@ measured-better training setting. The library default stays `0.0` for backward
 compatibility until a maintainer chooses to flip it; every result here sets the
 weight explicitly.
 
+## Paired checkpoints on a fresh block (pre-registered)
+
+All comparisons of PG210 against the train-time `w=2` checkpoints so far are
+cross-block (PG210 on `7500-7519`, the `w=2` checkpoints on `9700-9709`), which
+is not a valid paired gate. This experiment fixes that.
+
+- Checkpoints: `results/plan_pg210.pt`, `results/plan_value_train/
+  plan_value_train2_w2.pt`, `results/plan_value_train/plan_value_train3_w2.pt`.
+- Policy-only deterministic rollouts (`deterministic=True`), same episode seeds,
+  same 200-step cap, applied action fed back.
+- Fresh block `9880-9899` (never used for any decision).
+- Gate: paired bootstrap 95% lower bound of `(train-time w=2 - PG210) > 0`,
+  reported separately for seed 2 and seed 3. No confirmation block: this is a
+  checkpoint comparison, not a training recipe change; the gate itself is the
+  result.
+
+### Result: both `w=2` checkpoints beat PG210 on the paired fresh block
+
+Policy-only deterministic rollouts on `9880-9899` (20 paired episodes):
+
+| checkpoint | mean return | paired vs PG210 | lower | wins |
+|---|---:|---:|---:|---:|
+| PG210 | -23.28 | - | - | - |
+| seed 2 `w=2` | -17.19 | **+6.09** | **+1.58** | 16/20 |
+| seed 3 `w=2` | -14.92 | **+8.36** | **+5.77** | 19/20 |
+
+Both lower bounds are strictly positive, so the train-time `w=2` policies are
+better than PG210 on this fresh block as well as on their own tuning and
+confirmation blocks. The seed-2 margin is small (+1.58 lower) but positive; the
+seed-3 margin is larger. This replaces the earlier post-hoc cross-block
+comparison with a paired measurement.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner does not
