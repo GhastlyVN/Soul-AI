@@ -68,14 +68,17 @@ def train(seed, episodes, weight, plan_samples=0, distill_weight=0.0):
     soul = Soul(cfg)
     env = PendulumEnv()
     rewards = []
+    losses = []
     for episode in range(episodes):
         result = run_episode(soul, env, rng, train=True)
         rewards.append(float(result['total_reward']))
+        losses.append({k: float(v) for k, v in result.items()
+                       if k.startswith('loss_')})
         if (episode + 1) % 10 == 0:
             print(f'[train w={weight} d={distill_weight}] '
                   f'{episode + 1}/{episodes} reward={rewards[-1]:.2f}',
                   flush=True)
-    return soul, rewards
+    return soul, rewards, losses
 
 
 def evaluate(soul, weight, seeds, steps=200, deterministic=False):
@@ -124,6 +127,13 @@ def compare(name, baseline, variant):
     }
 
 
+def loss_means(losses, tail=20):
+    tail = losses[-tail:]
+    keys = sorted({key for row in tail for key in row})
+    return {key: float(np.mean([row[key] for row in tail if key in row]))
+            for key in keys}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--train-seed', type=int, default=0)
@@ -142,15 +152,15 @@ def main():
     t0 = time.time()
     seeds = [args.eval_seed_offset + i for i in range(args.eval_episodes)]
 
-    base, base_train = train(args.train_seed, args.train_episodes, 0.0,
-                             args.plan_samples)
+    base, base_train, base_losses = train(args.train_seed, args.train_episodes,
+                                          0.0, args.plan_samples)
     base_0 = evaluate(base, 0.0, seeds)
     base_w = evaluate(base, args.weight, seeds)
     base_policy = evaluate(base, 0.0, seeds, deterministic=True)
 
-    variant, variant_train = train(args.train_seed, args.train_episodes,
-                                   args.weight, args.plan_samples,
-                                   args.distill_weight)
+    variant, variant_train, variant_losses = train(
+        args.train_seed, args.train_episodes, args.weight, args.plan_samples,
+        args.distill_weight)
 
     base_checkpoint = variant_checkpoint = ''
     if args.checkpoint_dir:
@@ -181,6 +191,8 @@ def main():
         'distill_weight': args.distill_weight,
         'base_train_last20_mean': float(np.mean(base_train[-20:])),
         'variant_train_last20_mean': float(np.mean(variant_train[-20:])),
+        'base_train_last20_losses': loss_means(base_losses),
+        'variant_train_last20_losses': loss_means(variant_losses),
         'comparisons': [
             compare('eval planner w0 (base0 -> variant0)', base_0, variant_0),
             compare('planner free policy (base -> variant)',
