@@ -123,13 +123,15 @@ All arms use the same value weight per comparison and share candidate noise per 
 Key observations:
 - The value term is strongly positive: `w=2` gains +91.77 mean vs baseline,
   bootstrap lower +62.65.
-- **Clip alone helps the baseline**: `w0_clip` beats `w0_noclip` by +21.55
-  (lower +9.16). This suggests clipping aligns the one-step planner with the
-  actions the environment actually applies.
-- **Clip hurts when combined with the value term**: in the first ablation block,
-  `w2_clip` is −11.36 mean vs `w2_noclip` (lower −27.40). The world model was
-  trained with the unclipped planner, so its predictions degrade when forced to
-  score clipped actions under the value-augmented scoring.
+- **Clip alone appeared to help the baseline**: `w0_clip` beat `w0_noclip` by
+  +21.55 (lower +9.16). **Not settled:** the noclip arms in this ablation fed
+  the raw action back into the recurrence, so they were measured under the
+  feedback bug. A corrected clip ablation was started on `9600-9619` and
+  stopped on RAM exhaustion; no completed result exists.
+- **Clip appeared to hurt when combined with the value term**: in the first
+  ablation block, `w2_clip` is −11.36 mean vs `w2_noclip` (lower −27.40).
+  The same raw-feedback caveat applies to the noclip arm, so this comparison
+  is **not settled** either; do not cite a clip conclusion yet.
 - Multi-step rollout (`h=2, 3`) adds no benefit and slightly hurts on this
   checkpoint.
 
