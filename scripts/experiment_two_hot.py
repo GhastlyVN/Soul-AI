@@ -35,7 +35,7 @@ from soul.demo import PendulumEnv, run_episode
 from soul.soul import Soul
 
 
-def build_cfg():
+def build_cfg(seed=0):
     # Identical to soul/demo.py so results are comparable with the demo.
     cfg = Config()
     cfg.model.hidden_dim = 64
@@ -53,21 +53,20 @@ def build_cfg():
     cfg.train.w_reward = 1.0
     cfg.train.w_policy = 0.5
     cfg.train.w_value = 0.5
+    cfg.train.seed = seed
     cfg.device = 'cpu'
     return cfg
 
 
 def train(seed, episodes, two_hot_bins):
-    torch.manual_seed(seed)
-    rng = np.random.default_rng(seed)
-    cfg = build_cfg()
+    cfg = build_cfg(seed)
     cfg.model.two_hot_bins = int(two_hot_bins)
     soul = Soul(cfg)
     env = PendulumEnv()
     rewards = []
     losses = []
     for episode in range(episodes):
-        result = run_episode(soul, env, rng, train=True)
+        result = run_episode(soul, env, soul.rng, train=True)
         rewards.append(float(result['total_reward']))
         losses.append({k: float(v) for k, v in result.items()
                        if k.startswith('loss_')})
