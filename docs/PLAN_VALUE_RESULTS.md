@@ -806,6 +806,21 @@ one frozen checkpoint. The training-time optimum can differ.
 - Secondary arm (`w=4` vs `w=2`, train seed 5, block `9920-9939`) is now running
   on the Codespace.
 
+### Result (seed 5, `9920-9939`): `w=4` loses to `w=2`; `w=2` wins on a fourth seed
+
+| comparison (seed 5) | result |
+|---|---:|
+| `w=2` vs `w=0`, planner `w=0` | -76.71 → -32.55, **+44.16**, lower **+19.29**, 18/20 |
+| `w=2` vs `w=0`, planner-free | -35.64 → -25.51, **+10.13**, lower **+3.02**, 11/20 |
+| `w=4` vs `w=2`, planner-free | -25.51 → -29.55, **-4.05**, lower -8.48, 7/20 |
+| `w=4` vs `w=2`, planner `w=0` | -32.55 → -43.49, **-10.94**, lower -21.46, 13/20 |
+| `w=4` vs `w=2`, own `w` | -31.99 → -42.00, **-10.01**, lower -19.52, 11/20 |
+
+`w=2` remains the training-time choice: it beats `w=4` on every policy-only
+measure and beats `w=0` on a fourth independent training seed (planner
++44.16, lower +19.29). `w=4` over-weights the critic and hurts the learned
+policy. No further weight sweep is needed.
+
 ## Limits
 
 - Planner-only acting with a frozen policy trained by the old planner does not

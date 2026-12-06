@@ -271,3 +271,9 @@ ollout and 	rain in
   lower +16.74 at own w) and improves train last-20 (-102.04 -> -83.50 ->
   -67.06). w=2 also beats w=0 on this third seed (+27.72, lower +16.20 under
   w=0; +29.71, lower +17.26 combined), while w=1 does not beat w=0 (-6.96).
+
+- Ran weight sweep seed 5 (w=2 vs w=4, eval 9920-9939). w=4 loses to w=2 on
+  planner-free (-4.05, lower -8.48), planner w=0 (-10.94, lower -21.46) and
+  own-weight (-10.01, lower -19.52). w=2 also beats w=0 on this fourth seed
+  (planner +44.16, lower +19.29; policy +10.13, lower +3.02). Weight sweep
+  closed: w=2 is the training-time choice.
