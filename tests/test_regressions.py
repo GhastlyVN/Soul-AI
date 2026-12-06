@@ -1632,6 +1632,27 @@ class DatasetIngestTests(unittest.TestCase):
         self.assertEqual(len(soul.replay.episodes), 2)
         self.assertIn('position', soul.obs_norm)
 
+    def test_read_csv_splits_episodes_on_done_without_ep_column(self):
+        import tempfile
+        from pathlib import Path
+
+        from soul.dataset import read_csv
+
+        path = Path(tempfile.mkdtemp()) / 'no_ep.csv'
+        with open(path, 'w', newline='', encoding='utf-8') as handle:
+            writer = csv.writer(handle)
+            writer.writerow(['done', 'reward', 'a0', 'x'])
+            writer.writerow([0, 0.0, 0.1, 1.0])
+            writer.writerow([1, 0.0, 0.1, 2.0])
+            writer.writerow([0, 0.0, 0.1, 3.0])
+            writer.writerow([1, 0.0, 0.1, 4.0])
+
+        episodes = read_csv(str(path), action_dim=1, goal_dim=0)
+        self.assertEqual(len(episodes), 2)
+        self.assertEqual([e['done'] for e in episodes], [[0, 1], [0, 1]])
+        self.assertEqual([o['x'] for o in episodes[0]['obs']], [1.0, 2.0])
+        self.assertEqual([o['x'] for o in episodes[1]['obs']], [3.0, 4.0])
+
     def test_ingest_rejects_actions_outside_applied_bounds(self):
         from soul.dataset import to_episodes
 

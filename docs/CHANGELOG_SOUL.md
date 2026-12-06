@@ -108,3 +108,16 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
   testing; covered by `LambdaReturnBootstrapTests` in `tests/test_regressions.py`
   (fails on the previous revision).
 - Full suite after both fixes: 436 passed, 75 subtests passed.
+
+# 2026-12-06 - Import silently merged done-delimited episodes
+
+- `soul/dataset.py`: `_group` claimed to start a new episode on "episode id
+  change OR a done row" but only split on the `ep` column. Files without an
+  `ep` column (and `.npz` without an `ep` array, which defaults to all zeros)
+  were merged into a single episode, so replay sampled windows across episode
+  boundaries as if the two segments were continuous, and `observe_sequence`
+  never saw the boundary-invalid mask it expects. `_group` now also starts a
+  new episode after a `done` row; covered by
+  `test_read_csv_splits_episodes_on_done_without_ep_column` in
+  `tests/test_regressions.py` (fails on the previous revision).
+- Full suite: 437 passed, 75 subtests passed.
