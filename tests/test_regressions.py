@@ -451,6 +451,35 @@ class SoulRegressionTests(unittest.TestCase):
             goal=np.array([1.0, 0.0], dtype=np.float32))
         self.assertEqual(set(event['context'].keys()), {'observation', 'goal'})
 
+    def test_brain_tag_event_reuses_the_pre_action_encoding(self):
+        # `tag_event` (dung boi `remember`) phai gan boi canh ky nang bang
+        # quan sat LUC CHON hanh dong (`_action_obs_enc`), giong `observe`,
+        # chu khong encode lai quan sat SAU hanh dong. Neu khong, cung mot
+        # trai nghiem di qua `remember` va qua `observe` se mang hai boi canh
+        # khac nhau, va lan encode thua con dem tran ngan sach dac trung.
+        soul = self._tiny_soul()
+        pre = {'x': 1.0}
+        post = {'x': -1.0}
+        soul.act(pre, deterministic=True)
+        self.assertIsNotNone(soul._action_obs_enc)
+        event = soul.brain.tag_event(
+            post, np.array([0.5], dtype=np.float32), 1.0, False)
+        stored = event['context']['observation']
+        np.testing.assert_allclose(
+            stored['values'], soul._encode_observation(pre)['values'], rtol=1e-6)
+        self.assertFalse(np.allclose(
+            stored['values'], soul._encode_observation(post)['values'], rtol=1e-6))
+
+    def test_brain_tag_event_falls_back_to_encoding_without_cache(self):
+        # Khi goi `tag_event` truc tiep (khong qua `act`/`plan_action`) thi
+        # khong co bo dem san — phai tu encode quan sat hien tai, khong loi.
+        soul = self._tiny_soul()
+        event = soul.brain.tag_event(
+            {'x': 2.0}, np.array([0.5], dtype=np.float32), 1.0, False)
+        stored = event['context']['observation']
+        np.testing.assert_allclose(
+            stored['values'], soul._encode_observation({'x': 2.0})['values'], rtol=1e-6)
+
     def test_skill_blend_weight_scales_with_recalled_confidence(self):
         soul = self._tiny_soul()
         action = np.array([1.0], dtype=np.float32)

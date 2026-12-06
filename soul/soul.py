@@ -70,16 +70,23 @@ class SoulBrain:
     def tag_event(self, observation: Any, action: np.ndarray,
                  reward: float, done: bool, goal: Optional[np.ndarray] = None) -> Dict[str, Any]:
         """Gắn nhãn trải nghiệm thành một event có bối cảnh và nhãn quan trọng."""
+        goal_vec = None if goal is None else np.asarray(goal, dtype=np.float32)
+        # Bối cảnh kỹ năng phải khớp `observe`: dùng lại quan sát đã mã hoá LÚC
+        # CHỌN hành động (`_action_obs_enc`) thay vì encode lại quan sát SAU
+        # hành động. Nếu không, cùng một trải nghiệm đi qua `remember` và qua
+        # `observe` sẽ mang hai bối cảnh khác nhau, và lần encode thừa còn tính
+        # tràn ngân sách đặc trưng hai lần khi schema đã đóng băng.
+        enc = (self.soul._action_obs_enc
+               if self.soul._action_obs_enc is not None
+               else self.soul._encode_observation(observation))
         event = {
             'observation': observation,
             'action': np.asarray(action, dtype=np.float32),
             'reward': float(reward),
             'done': bool(done),
-            'goal': None if goal is None else np.asarray(goal, dtype=np.float32),
+            'goal': goal_vec,
             'time': self.soul.steps,
-            'context': self.soul._skill_context(
-                self.soul._encode_observation(observation),
-                None if goal is None else np.asarray(goal, dtype=np.float32)),
+            'context': self.soul._skill_context(enc, goal_vec),
             'tags': ['runtime'],
         }
         if abs(float(reward)) > 0.05:
