@@ -130,6 +130,32 @@ cross-entropy loss on the recorded actions. The target is shifted by one step
 (`h_seq[:, :-1]` vs `actions[:, 1:]`) because `Episode` stores
 `(o_{t+1}, a_t)` at index `t`. Continuous BC is deliberately not implemented.
 
+### Result (train seeds 0-399, eval `1200-1219`): PASS, narrow
+
+| measure | random | brain | paired diff | lower 95 | wins |
+|---|---:|---:|---:|---:|---:|
+| `T_wood` success | 0.00 | **0.30** | **+0.30** | **+0.10** | 6/20 |
+| mean reward | +0.175 | -0.995 | -1.17 | -2.07 | 7/20 |
+| wood | 0.60 | 1.50 | +0.90 | -0.05 | 6/20 |
+
+Collection: 400 expert episodes, 175 usable (`len >= 7`), 3000 BC+WM
+updates, final BC loss 0.30. The privileged expert reaches 20/20 (ceiling).
+
+The pre-registered primary gate passes. **Do not** read this as general
+MiniCraft control:
+
+- All six brain successes happen in 6-7 ticks: the policy harvests a tree that
+  is already visible at spawn and stops. It has no navigation or exploration.
+- On the other 14 seeds it usually dies (reward around `-2.1`), so the reward
+  secondary is **negative**. Random walks longer and occasionally collects
+  milestones.
+- Single training seed; imitation of a privileged full-map expert by a local
+  7x7 observer; dev block `1200-1219` is now seen.
+
+Decision: keep `bc_weight=0.0` as the library default. The opt-in path and
+the measurement are kept; no default policy behaviour changed. A survival or
+exploration follow-up needs its own pre-registration.
+
 ---
 
 ## Tier 1 / 2 (after the floor question)

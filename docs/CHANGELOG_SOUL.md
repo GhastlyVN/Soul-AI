@@ -292,3 +292,15 @@ ollout and 	rain in
   -15.60, 7/20). Gate required no train regression, so the arm is rejected;
   default stays 0.6 and no confirm block was opened. JSON:
   results/actor_minstd015_seed6.json.
+
+- 2026-12-06 - Added opt-in discrete behaviour cloning (`model.bc_weight`,
+  default `0.0`) and `scripts/experiment_minicraft_control.py`: collect
+  privileged `T_wood` expert trajectories (stop at first success, no padding),
+  fit the RSSM + policy, then let the deterministic policy drive MiniCraft.
+  Pre-registered gate on fresh dev seeds 1200-1219. Result: success
+  0.00 -> 0.30 (paired +0.30, bootstrap lower +0.10, 6/20 wins), so the
+  primary gate passes; reward regressed 0.175 -> -0.995 (lower -2.07) because
+  failures usually die. All brain successes are 6-7 tick harvests of a tree
+  already visible at spawn, not navigation. Default stays `bc_weight=0.0`;
+  no default policy behaviour changed. JSON:
+  results/minicraft_brain_control.json.
