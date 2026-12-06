@@ -330,6 +330,60 @@ class SoulRegressionTests(unittest.TestCase):
         self.assertGreater(len(mgr.skills.best()), 0)
         self.assertGreater(len(mgr.recall_skills({'goal': 'forward'})), 0)
 
+
+    def test_recall_skills_filters_dissimilar_context(self):
+        # Skill co boi canh lan can phai duoc nho; skill co boi canh khac xa
+        # phai bi loai -- thay cho viec doi hoi boi canh trung khit tuyet doi.
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 'approach', 'confidence': 0.9,
+            'context': {'goal': 'forward', 'distance': 10.0},
+        })
+        mgr.skills.add({
+            'name': 'retreat', 'confidence': 0.9,
+            'context': {'goal': 'backward', 'distance': 20.0},
+        })
+
+        recalled = mgr.recall_skills(
+            {'context': {'goal': 'forward', 'distance': 10.4}})
+        names = [s['name'] for s in recalled]
+        self.assertIn('approach', names)
+        self.assertNotIn('retreat', names)
+
+    def test_similarity_is_graded_and_bounded(self):
+        from soul.memory import MemoryManager
+
+        sim = MemoryManager._similarity
+        self.assertEqual(sim('forward', 'forward'), 1.0)
+        self.assertEqual(sim('forward', 'backward'), 0.0)
+        self.assertEqual(sim(10.0, 10.0), 1.0)
+        # 10.0 va 10.4 gan nhau -> tuong dong cao nhung < 1.
+        self.assertAlmostEqual(sim(10.0, 10.4), 1.0 / 1.4, places=6)
+        self.assertLess(sim(10.0, 20.0), sim(10.0, 10.4))
+        self.assertEqual(sim([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]), 1.0)
+        self.assertEqual(sim([1.0, 2.0], [1.0, 2.0, 3.0]), 0.0)
+        self.assertEqual(sim(None, None), 1.0)
+        self.assertEqual(sim(None, 1.0), 0.0)
+        self.assertGreaterEqual(sim([0.0, 0.0], [1.0, 1.0]), 0.0)
+        self.assertLessEqual(sim([0.0, 0.0], [1.0, 1.0]), 1.0)
+        # Doi xung.
+        self.assertAlmostEqual(sim({'a': 1.0}, {'a': 1.5}),
+                               sim({'a': 1.5}, {'a': 1.0}), places=6)
+
+    def test_recall_skills_important_always_recalled(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 'last_resort', 'confidence': 0.5, 'tags': ['important'],
+            'context': {'goal': 'backward'},
+        })
+        recalled = mgr.recall_skills(
+            {'context': {'goal': 'forward', 'distance': 99.0}})
+        self.assertIn('last_resort', [s['name'] for s in recalled])
+
     def test_archive_memory_can_persist_to_disk(self):
         from soul.memory import MemoryManager
 
