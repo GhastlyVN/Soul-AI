@@ -308,7 +308,8 @@ def to_episodes(soul, eps: List[Dict[str, Any]], goal_dim: int,
                 stats: Dict[str, Dict[str, float]] = None) -> List[Episode]:
     """Bien cac episode thanh `Episode` da vector hoa san.
 
-    `stats` = thong ke chuan hoa. Neu None, tu tinh tu chinh tap nay.
+    `stats` = thong ke chuan hoa; None nghia la KHONG chuan hoa (goi
+    `norm_stats` truoc neu muon chuan hoa).
     """
     out = []
     g = np.zeros(goal_dim, np.float32)
