@@ -229,3 +229,65 @@ def test_latent_surprise_unavailable_after_reset_and_terminal_step():
     adapter.observe({'x': 1.0}, 0, 0.0, True)
     with pytest.raises(RuntimeError):
         adapter.latent_surprise()
+
+
+def test_robust_ood_threshold_needs_min_samples():
+    # Khong du mau thi tin hieu KHONG san co, tra None thay vi doan bua.
+    assert SoulAdapter.robust_ood_threshold([0.1, 0.2], min_samples=8) is None
+
+
+def test_robust_ood_threshold_is_median_plus_k_mad():
+    samples = [0.10, 0.11, 0.09, 0.12, 0.10, 0.11, 0.09, 0.10]
+    threshold = SoulAdapter.robust_ood_threshold(samples, k=3.0, min_samples=8)
+    assert threshold is not None
+    # median = 0.10, MAD = 0.01 -> 0.10 + 3 * 1.4826 * 0.01
+    assert abs(threshold - (0.10 + 3.0 * 1.4826 * 0.01)) < 1e-9
+    # Mot diem loi khong duoc keo lech baseline nhu mean+std.
+    with_outlier = samples + [50.0]
+    robust = SoulAdapter.robust_ood_threshold(with_outlier, k=3.0, min_samples=8)
+    assert robust < 1.0
+
+
+def test_observe_records_raw_surprise():
+    _, adapter = make_adapter()
+    assert adapter.latest_surprise() is None
+    adapter.observe({'x': 1.0}, 0, 0.0, False)
+    latest = adapter.latest_surprise()
+    assert latest is not None
+    assert np.isfinite(latest)
+    assert latest >= 0.0
+
+
+def test_is_novel_flags_outlier_against_rolling_history():
+    _, adapter = make_adapter()
+    for value in [0.10, 0.11, 0.09, 0.12, 0.10, 0.11, 0.09, 0.10]:
+        adapter._record_surprise(value)
+    # Gia tri nam trong dai binh thuong -> khong moi.
+    adapter._record_surprise(0.10)
+    assert adapter.is_novel(k=3.0) is False
+    # Gia tri vot xa dai -> moi (OOD).
+    adapter._record_surprise(5.0)
+    assert adapter.is_novel(k=3.0) is True
+
+
+def test_novelty_unavailable_before_calibration_and_after_reset():
+    _, adapter = make_adapter()
+    assert adapter.is_novel() is None
+    adapter._record_surprise(0.3)
+    # Van chua du `calibration_min_samples`.
+    assert adapter.is_novel() is None
+    for value in [0.1, 0.2, 0.1, 0.2, 0.1, 0.2, 0.1, 0.2]:
+        adapter._record_surprise(value)
+    assert adapter.is_novel() is not None
+    adapter.reset()
+    assert adapter.latest_surprise() is None
+    assert adapter.is_novel() is None
+
+
+def test_novelty_history_is_bounded():
+    _, adapter = make_adapter()
+    adapter.calibration_window = 4
+    for i in range(10):
+        adapter._record_surprise(float(i))
+    assert len(adapter._surprise_history) == 4
+    assert adapter._surprise_history == [6.0, 7.0, 8.0, 9.0]
