@@ -419,11 +419,15 @@ class MemoryManager:
 
         matches = []
         for skill in self.skills.skills:
+            # Diem khop la TRUNG BINH do tuong dong boi canh (trong [0, 1]),
+            # khong phai TONG. Cong don lam ky nang co nhieu khoa luon duoc
+            # loi the, va khien nguong `_RECALL_MATCH_MIN` (0.5) mat dung
+            # nghia — no duoc dinh nghia la mot do tuong dong, khong phai tong.
             score = 0.0
             s_ctx = skill.get('context', {})
-            if isinstance(s_ctx, dict):
-                for k, v in s_ctx.items():
-                    score += self._similarity(ctx.get(k), v)
+            if isinstance(s_ctx, dict) and s_ctx:
+                score = float(np.mean([
+                    self._similarity(ctx.get(k), v) for k, v in s_ctx.items()]))
             if score >= self._RECALL_MATCH_MIN or 'important' in skill.get('tags', []):
                 confidence = float(skill.get('confidence', 0.0))
                 matches.append((score, confidence, skill))

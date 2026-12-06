@@ -444,6 +444,43 @@ class SoulRegressionTests(unittest.TestCase):
         recalled = soul.recall_skill_action({'x': 1.0})
         np.testing.assert_allclose(recalled, np.array([1.0], dtype=np.float32))
 
+    def test_recall_score_is_a_similarity_not_a_sum_over_keys(self):
+        # Diem khop phai la do tuong dong boi canh trong [0, 1], khong phai
+        # tong theo so khoa. Cong don khien ky nang nhieu khoa luon duoc loi
+        # the va nguong `_RECALL_MATCH_MIN` (0.5) mat dung nghia.
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 'goal_only', 'confidence': 0.5,
+            'context': {'goal': np.array([1.0, 0.0], dtype=np.float32)},
+            'action': np.array([1.0], dtype=np.float32),
+        })
+        # Nam khoa nhung moi khoa chi khop rat te -> trung binh ~0.11, duoi
+        # nguong. Voi phep cong cu thi tong ~0.54 se lot qua nguong.
+        mgr.skills.add({
+            'name': 'noisy', 'confidence': 0.5,
+            'context': {
+                'goal': np.array([0.0, 1.0], dtype=np.float32),
+                'a': np.array([100.0], dtype=np.float32),
+                'b': np.array([100.0], dtype=np.float32),
+                'c': np.array([100.0], dtype=np.float32),
+                'd': np.array([100.0], dtype=np.float32),
+            },
+            'action': np.array([-1.0], dtype=np.float32),
+        })
+
+        recalled = mgr.recall_skills({'context': {
+            'goal': np.array([1.0, 0.0], dtype=np.float32),
+            'a': np.array([0.0], dtype=np.float32),
+            'b': np.array([0.0], dtype=np.float32),
+            'c': np.array([0.0], dtype=np.float32),
+            'd': np.array([0.0], dtype=np.float32),
+        }})
+        names = [s['name'] for s in recalled]
+        self.assertIn('goal_only', names)
+        self.assertNotIn('noisy', names)
+
     def test_brain_tag_event_uses_the_canonical_skill_context(self):
         soul = self._tiny_soul()
         event = soul.brain.tag_event(
