@@ -233,30 +233,72 @@ class MemoryManager:
         self.archive.skills = [s for s in self.archive.skills if float(s.get('confidence', 0.0)) > 0.01]
         return self.skills.skills
 
+    @staticmethod
+    def _group_key(value: Any) -> Any:
+        """Chuẩn hoá giá trị bối cảnh thành khoá băm được, giữ nguyên ngữ nghĩa.
+
+        Mục tiêu dạng vector được làm tròn nhẹ để các biến thể trôi nổi rất nhỏ
+        vẫn gộp chung, thay vì mỗi bước lại sinh thêm một nhóm mới.
+        """
+        if isinstance(value, dict):
+            return tuple(sorted(
+                (str(k), MemoryManager._group_key(v)) for k, v in value.items()))
+        if isinstance(value, (list, tuple)):
+            return tuple(MemoryManager._group_key(v) for v in value)
+        if isinstance(value, np.ndarray):
+            return MemoryManager._group_key(value.tolist())
+        if isinstance(value, np.generic):
+            value = value.item()
+        if isinstance(value, bool) or value is None or isinstance(value, (str, bytes)):
+            return value
+        if isinstance(value, float):
+            return round(value, 3)
+        if isinstance(value, int):
+            return value
+        return str(value)
+
+    @staticmethod
+    def _goal_label(goal: Any) -> str:
+        """Nhãn ngắn gọn cho tên skill, an toàn cả với mục tiêu dạng vector."""
+        if isinstance(goal, str):
+            label = goal.strip().replace(' ', '_')
+            return label or 'generic'
+        if isinstance(goal, (np.ndarray, list, tuple)):
+            arr = np.asarray(goal, dtype=np.float32).reshape(-1)
+            return 'vec_' + '_'.join(f'{float(v):.2f}' for v in arr[:4])
+        return str(goal)
+
     def summarize_archive_to_skills(self, *, min_events: int = 2,
                                    max_skills: int = 4) -> List[Dict[str, Any]]:
-        """Tổng hợp nhiều event tương tự từ archive thành một skill reusable.
+        """Tổng hợp nhiều event cùng mục tiêu từ archive thành một skill reusable.
 
-        Ví dụ: nhiều lần thử hành động tương tự với cùng mục tiêu sẽ được gộp
-        thành một skill dạng 'goal_forward_pattern', giúp agent học được một
-        kiểu hành động ổn định thay vì chỉ nhớ từng bước riêng lẻ.
+        Nhóm theo MỤC TIÊU và giữ nguyên kiểu gốc của nó (chuỗi, one-hot hay
+        embedding), thay vì chuỗi hoá thành một khoá ký tự. Nhờ vậy bối cảnh
+        của skill tổng hợp dùng đúng schema mà `recall_skills` so khớp, nên nó
+        thực sự được gọi lại; `observation` không đưa vào khoá vì nó đổi mỗi
+        bước và sẽ làm loãng điểm khớp ở phía recall.
         """
         if not self.archive.events:
             return []
 
-        grouped: Dict[str, Dict[str, Any]] = {}
+        grouped: Dict[Any, Dict[str, Any]] = {}
         for event in self.archive.events:
             context = event.get('context', {})
-            goal = 'generic'
+            goal: Any = None
             if isinstance(context, dict):
-                goal = str(context.get('goal') or context.get('target') or 'generic')
+                for key in ('goal', 'target'):
+                    if key in context:
+                        goal = context.get(key)
+                        break
+            if goal is None or (isinstance(goal, (list, tuple, np.ndarray)) and len(goal) == 0):
+                goal = 'generic'
             action = event.get('action')
             action_value = 0.0
             if action is not None:
                 arr = np.asarray(action, dtype=np.float32).reshape(-1)
                 if arr.size:
                     action_value = float(np.mean(arr))
-            key = str(goal)
+            key = self._group_key(goal)
             bucket = grouped.setdefault(key, {
                 'goal': goal,
                 'events': [],
@@ -277,7 +319,7 @@ class MemoryManager:
             reward_mean = group['reward_total'] / len(events)
             confidence = min(0.99, 0.35 + max(0.0, reward_mean) + 0.15 * min(len(events), 5))
             skill = {
-                'name': f"goal_{str(goal).replace(' ', '_')}_pattern",
+                'name': f"goal_{self._goal_label(goal)}_pattern",
                 'tags': ['archive', 'summarized'],
                 'confidence': float(confidence),
                 'last_seen': max(int(float(e.get('time', 0))) for e in events),

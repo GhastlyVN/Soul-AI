@@ -573,6 +573,67 @@ class SoulRegressionTests(unittest.TestCase):
         self.assertTrue(skills)
         self.assertTrue(any(skill.get('context', {}).get('goal') == 'forward' for skill in skills))
 
+    def test_archive_summary_preserves_native_goal_schema(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        for i in range(3):
+            mgr.record_event({
+                'time': i,
+                'reward': 0.6,
+                'done': False,
+                'action': np.array([0.4], dtype=np.float32),
+                'context': {'observation': {'values': [float(i)]}, 'goal': [1.0, 0.0]},
+            }, important=True)
+
+        skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
+        summarized = [s for s in skills if 'summarized' in s.get('tags', [])]
+        self.assertEqual(len(summarized), 1)
+        self.assertEqual(summarized[0]['context']['goal'], [1.0, 0.0])
+
+        recalled = mgr.recall_skills(
+            {'context': {'goal': np.array([1.0, 0.0], dtype=np.float32)}})
+        self.assertTrue(any('summarized' in s.get('tags', []) for s in recalled))
+
+    def test_archive_summary_keeps_goal_label_readable(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        for i in range(2):
+            mgr.record_event({
+                'time': i,
+                'reward': 0.5,
+                'done': False,
+                'action': np.array([float(i)], dtype=np.float32),
+                'context': {'observation': {'values': [float(i)]}, 'goal': [0.0, 1.0]},
+            }, important=False)
+
+        skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
+        summarized = [s for s in skills if 'summarized' in s.get('tags', [])]
+        self.assertEqual(len(summarized), 1)
+        self.assertEqual(summarized[0]['count'], 2)
+        self.assertTrue(summarized[0]['name'].startswith('goal_vec_'))
+        self.assertNotIn('[', summarized[0]['name'])
+        self.assertNotIn(' ', summarized[0]['name'])
+
+    def test_archive_summary_separates_distinct_goals(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        for i, goal in enumerate(([1.0, 0.0], [0.0, 1.0])):
+            mgr.record_event({
+                'time': i,
+                'reward': 0.4,
+                'done': False,
+                'action': np.array([0.1], dtype=np.float32),
+                'context': {'observation': {'values': [0.0]}, 'goal': goal},
+            }, important=False)
+
+        skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
+        summarized = [s for s in skills if 'summarized' in s.get('tags', [])]
+        # Mỗi mục tiêu chỉ xuất hiện một lần -> chưa đủ min_events.
+        self.assertEqual(summarized, [])
+
     def test_soul_archive_can_persist_and_restore(self):
         cfg = Config()
         soul = Soul(cfg)
