@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 
 from minicraft import MiniCraftEnv
@@ -53,7 +54,10 @@ def test_imagine_is_repeatable_with_same_seed_and_actions():
 
     assert isinstance(first, ImagineResult)
     np.testing.assert_array_equal(first.pred_obs, second.pred_obs)
-    np.testing.assert_array_equal(first.uncertainty, np.zeros(3, dtype=np.float32))
+    assert first.uncertainty.shape == (3,)
+    assert np.isfinite(first.uncertainty).all()
+    assert (first.uncertainty > 0).all()
+    np.testing.assert_array_equal(first.uncertainty, second.uncertainty)
     assert first.horizon == 3
     assert first.pred_obs.shape == (3, adapter.soul.cfg.obs.max_features)
 
@@ -177,3 +181,51 @@ def test_minicraft_factory_configures_nine_discrete_actions():
     assert adapter.soul.cfg.model.discrete_dim == 9
     np.testing.assert_array_equal(
         adapter._encode_action(5), np.asarray([0, 0, 0, 0, 0, 1, 0, 0, 0], dtype=np.float32))
+
+
+def test_imagine_uncertainty_equals_mean_prior_latent_variance():
+    soul, adapter = make_adapter()
+    snap = adapter.snapshot()
+    actions = [0, 1]
+
+    torch.manual_seed(7)
+    result = adapter.imagine(snap, actions)
+
+    # Recompute the prior rollout independently under the same seed; the value
+    # reported as uncertainty must be exp(prior log-variance) averaged over
+    # latent dimensions and over the batch.
+    torch.manual_seed(7)
+    encoded = [adapter._encode_action(a) for a in actions]
+    action_tensor = torch.as_tensor(
+        np.stack(encoded)[None, ...], dtype=torch.float32)
+    payload = snap.payload
+    h = payload['h'].detach().clone().to(soul.device)
+    z = payload['z'].detach().clone().to(soul.device)
+    with torch.no_grad():
+        rollout = soul.model.dynamics.imagine_sequence(h, z, action_tensor)
+        expected = torch.exp(rollout['logvar'].detach()).mean(dim=-1).mean(dim=0)
+
+    assert result.uncertainty.shape == (2,)
+    np.testing.assert_allclose(
+        result.uncertainty, expected.cpu().numpy(), rtol=1e-5, atol=1e-6)
+
+
+def test_latent_surprise_is_kl_between_posterior_and_prior():
+    soul, adapter = make_adapter()
+    adapter.observe({'x': 1.0}, 0, 0.0, False)
+    value = adapter.latent_surprise()
+    assert np.isfinite(value)
+    assert value >= 0.0
+    # The value is consumed on read, mirroring surprise().
+    with pytest.raises(RuntimeError):
+        adapter.latent_surprise()
+
+
+def test_latent_surprise_unavailable_after_reset_and_terminal_step():
+    soul, adapter = make_adapter()
+    with pytest.raises(RuntimeError):
+        adapter.latent_surprise()
+    # A terminal observe() skips the posterior, so no latent surprise exists.
+    adapter.observe({'x': 1.0}, 0, 0.0, True)
+    with pytest.raises(RuntimeError):
+        adapter.latent_surprise()

@@ -1,11 +1,15 @@
 """WorldModel adapter over the existing Soul implementation.
 
 `imagine` delegates the prior rollout to `Dynamics.imagine_sequence` and
-decodes its latent states. `uncertainty` is currently a zero placeholder;
-calibrated uncertainty is not implemented yet and is reserved for phase C.
-`surprise` returns a raw masked one-step prediction MSE and is explicitly
-uncalibrated; it is diagnostic only and must not be used as an intervention
-threshold without separate calibration.
+decodes its latent states. `uncertainty` reports the prior latent variance
+that `Dynamics.imagine_sequence` already computes, averaged over latent
+dimensions; it is a zero-extra-cost signal but is uncalibrated to any
+observation-space threshold (see `uncertainty_status`). `surprise` returns a
+raw masked one-step prediction MSE and is explicitly uncalibrated; it is
+diagnostic only and must not be used as an intervention threshold without
+separate calibration. `latent_surprise` returns the posterior/prior KL of the
+latest observed step (a zero-extra-cost novelty signal in latent space); it is
+also uncalibrated.
 
 Scalar integer actions are mapped to one-hot vectors when Soul has more than
 one action input dimension. A one-dimensional action input receives the
@@ -51,7 +55,9 @@ class SoulAdapter(WorldModel):
         self._wm_z = None
         self._wm_prev_action = None
         self._pending_surprise = None
+        self._pending_latent_surprise = None
         self.surprise_status = 'UNCALIBRATED_RAW_MASKED_MSE'
+        self.latent_surprise_status = 'UNCALIBRATED_POSTERIOR_PRIOR_KL_NATS'
 
     def _encode_action(self, action: int) -> np.ndarray:
         if isinstance(action, bool) or not isinstance(action, (int, np.integer)):
@@ -72,6 +78,7 @@ class SoulAdapter(WorldModel):
         self._wm_z = None
         self._wm_prev_action = None
         self._pending_surprise = None
+        self._pending_latent_surprise = None
 
     def observe(self, obs: Any, action: int, reward: float,
                 done: bool) -> None:
@@ -87,7 +94,7 @@ class SoulAdapter(WorldModel):
         action_tensor = torch.as_tensor(
             encoded_action, dtype=torch.float32, device=self.soul.device).unsqueeze(0)
         with torch.no_grad():
-            h_next, prior_mu, _ = self.soul.model.dynamics.step(h, z, action_tensor)
+            h_next, prior_mu, prior_lv = self.soul.model.dynamics.step(h, z, action_tensor)
             prediction = self.soul.model.decoder(h_next, prior_mu)['obs']
         self._pending_surprise = {
             'prediction': prediction.squeeze(0).cpu().numpy().astype(np.float32, copy=True),
@@ -104,9 +111,12 @@ class SoulAdapter(WorldModel):
             encoded_vector = np.concatenate([
                 encoded_obs['values'], encoded_obs['mask'], encoded_obs['text']])
             with torch.no_grad():
-                posterior_mu, _ = self.soul.model.encoder(torch.as_tensor(
+                posterior_mu, posterior_lv = self.soul.model.encoder(torch.as_tensor(
                     encoded_vector, dtype=torch.float32,
                     device=self.soul.device).unsqueeze(0))
+                self._pending_latent_surprise = float(
+                    self._kl_posterior_prior(
+                        posterior_mu, posterior_lv, prior_mu, prior_lv).mean().item())
             self._wm_h = h_next.detach().clone()
             self._wm_z = posterior_mu.detach().clone()
             self._wm_prev_action = encoded_action.copy()
@@ -155,7 +165,54 @@ class SoulAdapter(WorldModel):
         self._wm_z = clone_to_device(payload['z'])
         self._wm_prev_action = clone_to_device(payload['prev_action'])
         self._pending_surprise = None
+        self._pending_latent_surprise = None
         self._tick = int(snap.tick)
+
+    @staticmethod
+    def _kl_posterior_prior(mu_q, lv_q, mu_p, lv_p) -> torch.Tensor:
+        """KL( q || p ) for two diagonal Gaussians, summed over latent dims.
+
+        `q` is the posterior (observation-driven) and `p` the prior
+        (dynamics-driven) at the same step, so the result is the standard RSSM
+        information gain: how much the freshly observed data disagreed with what
+        the transition model predicted. It is computed from tensors `observe`
+        already materialises, so it adds no forward passes.
+        """
+        var_q = torch.exp(lv_q)
+        var_p = torch.exp(lv_p)
+        kl = 0.5 * (lv_p - lv_q + (var_q + (mu_q - mu_p) ** 2) / var_p - 1.0)
+        return kl.sum(dim=-1)
+
+    def latent_surprise(self) -> float:
+        """Posterior/prior KL of the latest observed step, in nats (summed over
+        latent dimensions). A zero-extra-cost novelty signal in latent space.
+
+        Requires a preceding `observe()` that was not terminal; the terminal
+        step skips the posterior, so no value is available there.
+        """
+        if self._pending_latent_surprise is None:
+            raise RuntimeError('latent_surprise requires a preceding non-terminal observe()')
+        value = float(self._pending_latent_surprise)
+        self._pending_latent_surprise = None
+        return value
+
+    @staticmethod
+    def _prior_uncertainty(logvar: torch.Tensor) -> np.ndarray:
+        """Per-step predictive variance of the RSSM prior over imagined steps.
+
+        `Dynamics.imagine_sequence` already returns the prior log-variance at
+        every step, so this reuses a tensor the caller already paid for and adds
+        no rollout cost (the A5 latency contract is unaffected). The value is
+        `exp(logvar)` averaged over latent dimensions, i.e. the mean variance of
+        the predicted next-latent distribution. Larger means the transition
+        model is less certain about the imagined future. Units are raw latent
+        variance: monotone in confidence but NOT calibrated to an
+        observation-space threshold.
+        """
+        if logvar.numel() == 0:
+            return np.zeros(0, dtype=np.float32)
+        variance = torch.exp(logvar.detach()).mean(dim=-1)
+        return variance.mean(dim=0).cpu().numpy().astype(np.float32, copy=True)
 
     def imagine(self, snap: LatentSnapshot,
                 actions: Sequence[int]) -> ImagineResult:
@@ -163,7 +220,8 @@ class SoulAdapter(WorldModel):
 
         Callers that need repeatable stochastic latent samples should set the
         PyTorch RNG seed before each call. This method does not mutate Soul's
-        live recurrent state. `uncertainty` is zero-filled pending phase C.
+        live recurrent state. `uncertainty` is the mean prior latent
+        variance at each imagined step (uncalibrated; see its status).
         """
         started = time.perf_counter()
         encoded = [self._encode_action(action) for action in actions]
@@ -188,14 +246,15 @@ class SoulAdapter(WorldModel):
                 h, z, action_tensor)
             pred = self.soul.model.decoder(
                 rollout['h'], rollout['z'])['obs']
+            uncertainty = self._prior_uncertainty(rollout['logvar'])
         pred_obs = pred.squeeze(0).cpu().numpy().astype(np.float32, copy=True)
         horizon = int(pred_obs.shape[0])
         return ImagineResult(
             pred_obs=pred_obs,
-            uncertainty=np.zeros(horizon, dtype=np.float32),
+            uncertainty=uncertainty,
             horizon=horizon,
             wall_seconds=time.perf_counter() - started,
-            uncertainty_status='NOT_IMPLEMENTED_PLACEHOLDER',
+            uncertainty_status='PRIOR_LATENT_VARIANCE',
         )
 
     def surprise(self, obs: Any) -> float:
