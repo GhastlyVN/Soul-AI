@@ -48,7 +48,7 @@ def _kl_balancing(post_mu, post_lv, prior_mu, prior_lv, free_nats):
     so hang entropy `log(sigma_prior/sigma_post)` o nhanh nay khong keo
     phuong sai posterior ve 0. Truoc day doi so cua nhanh hai bi dao
     (`KL(sg(prior) || post)`), trai voi cong thuc da ghi trong tai lieu va
-    lam so hang entropy doi dau; xem `test_kl_balancing_rep_branch_*`.
+    lam so hang entropy doi dau; xem `test_kl_balancing_post_branch_matches_documented_formula`.
     """
     kl_prior = _kl_normal(prior_mu, prior_lv,
                           post_mu.detach(), post_lv.detach()).sum(-1)

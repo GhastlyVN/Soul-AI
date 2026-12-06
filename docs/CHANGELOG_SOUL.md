@@ -85,3 +85,26 @@ CHANGELOG_SOUL.md — sửa tối thiểu cho RAWA (G3.0 transition mask, G3.1 i
   `soul_ckpt.pt`) and exits with a clear message when the file is missing.
 - Added a regression test that saves a checkpoint, reloads it through
   `build_soul`, and compares parameters.
+
+# 2026-12-06 - Two silent gradient bugs fixed in the learning core
+
+- `soul/trainer.py`: the second KL-balancing branch computed
+  `KL(sg(prior) || post)` while the surrounding comment and design notes
+  specified `KL(post || sg(prior))`. `_kl_normal(mu_p, lv_p, mu_q, lv_q)`
+  returns `KL(q || p)`, so the arguments were reversed and the entropy term
+  flipped sign; when `kl_post_weight` is raised this would pull the posterior
+  variance the wrong way. Dormant at the default `kl_post_weight=0.0`, so the
+  fix is zero-cost there and correct once the weight is enabled. A shared
+  `_kl_balancing` helper now computes both branches; covered by
+  `test_kl_balancing_post_branch_matches_documented_formula` and
+  `test_kl_balancing_stop_grad_directions` in `tests/test_regressions_g31.py`.
+- `soul/imagine.py`: the lambda-return recursion bootstrapped the truncation
+  boundary with `v_next = 0` instead of `V(s_H)`. At the last imagined step the
+  term `(1-lam)*V(s_H) + lam*0` was therefore scaled by `(1-lam)`, so the critic
+  barely bootstrapped and its target collapsed toward the in-horizon reward
+  only. Initialising `v_next = v_h` (already detached) makes the last step
+  return exactly `V(s_H)`, matching the documented DreamerV3 lambda-return.
+  `imagine_actor_critic` also returns `value_targets` now for regression
+  testing; covered by `LambdaReturnBootstrapTests` in `tests/test_regressions.py`
+  (fails on the previous revision).
+- Full suite after both fixes: 436 passed, 75 subtests passed.
