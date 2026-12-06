@@ -1938,6 +1938,20 @@ class BehaviourCloningTests(unittest.TestCase):
         restored = Config.from_dict(cfg.to_dict())
         self.assertEqual(restored.model.bc_weight, 0.5)
 
+    def test_build_cfg_seed_reaches_soul_initialisation(self):
+        import torch
+
+        from scripts.experiment_minicraft_control import build_cfg
+
+        a = Soul(build_cfg(seed=3))
+        b = Soul(build_cfg(seed=3))
+        c = Soul(build_cfg(seed=4))
+        pa = [p.detach().clone() for p in a.model.parameters()]
+        pb = [p.detach().clone() for p in b.model.parameters()]
+        pc = [p.detach().clone() for p in c.model.parameters()]
+        self.assertTrue(all(torch.equal(x, y) for x, y in zip(pa, pb)))
+        self.assertTrue(any(not torch.equal(x, y) for x, y in zip(pa, pc)))
+
     def test_bc_learns_a_constant_discrete_action(self):
         import torch
 

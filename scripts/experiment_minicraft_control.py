@@ -35,7 +35,7 @@ ACTIONS = 9
 
 
 def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
-              bc_weight=1.0, policy_lr=1e-3, device="cpu") -> Config:
+              bc_weight=1.0, policy_lr=1e-3, seed=0, device="cpu") -> Config:
     cfg = Config(device=device)
     m = cfg.model
     m.hidden_dim, m.latent_dim = hidden_dim, latent_dim
@@ -44,6 +44,9 @@ def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
     m.plan_samples, m.plan_elite = 16, 4
     m.bc_weight = float(bc_weight)
     t = cfg.train
+    # `Soul.__init__` re-seeds torch with `cfg.train.seed`, so the CLI seed
+    # must land here; seeding torch before construction alone is not enough.
+    t.seed = int(seed)
     t.seq_len, t.batch_size = seq_len, batch_size
     t.updates_per_batch = 1
     t.imagine_horizon = 4
@@ -256,7 +259,7 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     cfg = build_cfg(hidden_dim=args.hidden_dim, latent_dim=args.latent_dim,
-                    seq_len=args.seq_len,
+                    seq_len=args.seq_len, seed=args.seed,
                     bc_weight=args.bc_weight, policy_lr=args.policy_lr,
                     device=args.device)
     soul = Soul(cfg)

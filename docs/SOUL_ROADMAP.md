@@ -171,6 +171,31 @@ with the local 7x7 view not containing the target on harder spawns.
 - This is a reproducibility check of the single-seed result, not a new method
   and not a confirm block for a default change. Record it either way.
 
+### Result: FAIL, plus a seed-wiring bug
+
+| measure | random | brain | paired diff | lower 95 | wins |
+|---|---:|---:|---:|---:|---:|
+| `T_wood` success | 0.05 | 0.15 | +0.10 | 0.00 | 2/20 |
+| mean reward | +0.295 | -1.13 | -1.425 | -2.175 | 5/20 |
+| wood | 0.70 | 0.75 | +0.05 | -0.55 | 2/20 |
+
+The primary gate **fails** (lower is exactly `0.00`, not strictly positive).
+
+Important: this run did **not** use training seed 1. `Soul.__init__` re-seeds
+torch with `cfg.train.seed` (default `0`), so the CLI `--seed 1` never reached
+model initialisation; the training log is byte-for-byte the seed-0 run. The
+run is therefore a **same-model fresh-eval-block check**, not a training-seed
+replication, and it already shows the first block's PASS is not robust.
+`build_cfg(seed=...)` now wires the seed into `cfg.train.seed`; a regression
+test checks that different seeds produce different initial weights.
+
+### Corrected seed-1 run (exploratory, not a gate)
+
+Before launch: fresh eval block `1240-1259`, `--seed 1`, everything else
+unchanged. This only measures model/block variance. It **cannot** rescue the
+failed replication above; the decision (no default change, no general-control
+claim) is already fixed. Record it descriptively.
+
 ---
 
 ## Tier 1 / 2 (after the floor question)

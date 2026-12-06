@@ -304,3 +304,11 @@ ollout and 	rain in
   already visible at spawn, not navigation. Default stays `bc_weight=0.0`;
   no default policy behaviour changed. JSON:
   results/minicraft_brain_control.json.
+- 2026-12-06 - MiniCraft control replication failed on a fresh block
+  (1220-1239): success 0.05 -> 0.15, paired +0.10, bootstrap lower 0.00
+  (not > 0), 2/20 wins; reward -1.425 (lower -2.175). The first block's
+  PASS (6/20 vs 0/20) is therefore not robust. Also found a seed-wiring bug:
+  `Soul.__init__` re-seeds torch with `cfg.train.seed`, so the CLI `--seed 1`
+  did not change the model; `build_cfg(seed=...)` now wires it and a test
+  covers different initial weights. A corrected seed-1 run on 1240-1259 is
+  exploratory only. No default change; `bc_weight` stays 0.0.
