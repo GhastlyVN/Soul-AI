@@ -90,7 +90,14 @@ class SkillMemory:
             self.skills = self.skills[-self.maxlen:]
 
     def decay(self, current_time: Optional[int] = None, decay: float = 0.02):
-        """Làm suy yếu kỹ năng cũ theo thời gian để tránh giữ lại skill đã lỗi thời."""
+        """Làm suy yếu kỹ năng cũ theo thời gian để tránh giữ lại skill đã lỗi thời.
+
+        `last_seen` đóng vai trò mốc thời gian kể từ lần cập nhật hay suy giảm
+        gần nhất; sau mỗi lần suy giảm, mốc này được dời về `current_time`. Nhờ
+        vậy suy giảm là tuyến tính theo khoảng thời gian đã trôi qua, thay vì bị
+        nhân dồn mỗi khi `refresh_skills` được gọi lặp lại (điều từng khiến kỹ
+        năng tắt hẳn chỉ sau vài chục bước).
+        """
         if not self.skills:
             return []
         if current_time is None:
@@ -110,7 +117,9 @@ class SkillMemory:
             confidence = float(skill.get('confidence', 0.0))
             decayed = confidence * math.exp(-max(0.0, decay) * age)
             skill['confidence'] = float(decayed)
-            skill['last_seen'] = current_time if skill.get('last_seen') is None else skill.get('last_seen')
+            # Dời mốc suy giảm về hiện tại: gọi `refresh_skills` nhiều lần tại
+            # cùng một mốc thời gian phải là bất biến, không cộng dồn suy giảm.
+            skill['last_seen'] = current_time
             if skill['confidence'] > 0.01:
                 updated.append(skill)
         self.skills = updated

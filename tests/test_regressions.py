@@ -583,6 +583,40 @@ class SoulRegressionTests(unittest.TestCase):
         mgr.refresh_skills(current_time=50, decay=0.08)
         self.assertLess(mgr.skills.skills[0]['confidence'], 0.9)
 
+    def test_skill_decay_is_linear_in_elapsed_time(self):
+        # Nhieu lan refresh lien tiep phai tuong duong MOT lan suy giam tren
+        # tong thoi gian da troi qua, khong duoc nhan don (dieu tung khien ky
+        # nang tat han chi sau vai chuc buoc).
+        import math
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 's', 'confidence': 1.0, 'last_seen': 0,
+            'context': {'goal': 'forward'},
+        })
+        for t in range(1, 11):
+            mgr.refresh_skills(current_time=t, decay=0.1)
+        self.assertAlmostEqual(
+            mgr.skills.skills[0]['confidence'],
+            math.exp(-0.1 * 10), places=6)
+
+    def test_skill_decay_is_idempotent_at_the_same_time(self):
+        # Goi refresh nhieu lan tai cung mot moc thoi gian khong duoc lam
+        # giam them do tin cay cua ky nang.
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 's', 'confidence': 1.0, 'last_seen': 0,
+            'context': {'goal': 'forward'},
+        })
+        mgr.refresh_skills(current_time=7, decay=0.1)
+        first = mgr.skills.skills[0]['confidence']
+        mgr.refresh_skills(current_time=7, decay=0.1)
+        second = mgr.skills.skills[0]['confidence']
+        self.assertAlmostEqual(first, second, places=9)
+
     def test_archive_summary_creates_reusable_skill(self):
         from soul.memory import MemoryManager
 
