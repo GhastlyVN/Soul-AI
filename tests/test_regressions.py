@@ -384,6 +384,73 @@ class SoulRegressionTests(unittest.TestCase):
             {'context': {'goal': 'forward', 'distance': 99.0}})
         self.assertIn('last_resort', [s['name'] for s in recalled])
 
+    def _tiny_soul(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 2
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 2
+        soul = Soul(cfg)
+        soul.set_goal(np.array([1.0, 0.0], dtype=np.float32))
+        return soul
+
+    def test_skill_context_schema_is_shared_by_store_and_recall(self):
+        # Truoc day `observe` luu boi canh {'observation','goal'} con
+        # `recall_skill_action` lai hoi {'goal','time'}: khoa `observation`
+        # khong bao gio duoc so khop. Ca hai phia phai dung cung mot schema.
+        soul = self._tiny_soul()
+        soul.act({'x': 1.0}, deterministic=True)
+        soul.observe({'x': -1.0}, np.array([0.5], dtype=np.float32), 1.0, False)
+
+        skill = soul.memory_manager.skills.skills[-1]
+        self.assertEqual(set(skill['context'].keys()), {'observation', 'goal'})
+
+    def test_skill_context_is_keyed_on_the_pre_action_observation(self):
+        # Ky nang phai duoc gan khoa theo quan sat LUC CHON hanh dong, khong
+        # phai quan sat sau khi hanh dong da xay ra (thu ma observe nhan duoc).
+        soul = self._tiny_soul()
+        pre = {'x': 1.0}
+        post = {'x': -1.0}
+        soul.act(pre, deterministic=True)
+        soul.observe(post, np.array([0.5], dtype=np.float32), 1.0, False)
+
+        stored = soul.memory_manager.skills.skills[-1]['context']['observation']
+        np.testing.assert_allclose(
+            stored['values'], soul._encode_observation(pre)['values'], rtol=1e-6)
+        self.assertFalse(np.allclose(
+            stored['values'], soul._encode_observation(post)['values'], rtol=1e-6))
+
+    def test_recall_matches_on_observation_not_only_goal(self):
+        # Hai ky nang cung goal, cung confidence, khac quan sat: phai chon
+        # dung ky nang co quan sat gan voi quan sat hien tai.
+        soul = self._tiny_soul()
+        goal = np.array([1.0, 0.0], dtype=np.float32)
+        enc_near = soul._encode_observation({'x': 1.0})
+        enc_far = soul._encode_observation({'x': -1.0})
+        soul.memory_manager.skills.add({
+            'name': 'near', 'confidence': 0.5,
+            'context': soul._skill_context(enc_near, goal),
+            'action': np.array([1.0], dtype=np.float32),
+        })
+        soul.memory_manager.skills.add({
+            'name': 'far', 'confidence': 0.5,
+            'context': soul._skill_context(enc_far, goal),
+            'action': np.array([-1.0], dtype=np.float32),
+        })
+
+        recalled = soul.recall_skill_action({'x': 1.0})
+        np.testing.assert_allclose(recalled, np.array([1.0], dtype=np.float32))
+
+    def test_brain_tag_event_uses_the_canonical_skill_context(self):
+        soul = self._tiny_soul()
+        event = soul.brain.tag_event(
+            {'x': 0.0}, np.array([0.25], dtype=np.float32), 1.0, False,
+            goal=np.array([1.0, 0.0], dtype=np.float32))
+        self.assertEqual(set(event['context'].keys()), {'observation', 'goal'})
+
     def test_archive_memory_can_persist_to_disk(self):
         from soul.memory import MemoryManager
 
