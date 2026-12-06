@@ -56,6 +56,11 @@ class ModelConfig:
     # Phần còn lại là liên tục. Tách riêng vì hồi quy MSE lên one-hot sẽ
     # cho kết quả 0.35/0.35 — hành động ra giữa chừng, vô nghĩa.
     discrete_dim: int = 0
+    # Sàn độ lệch chuẩn của policy (xem `MIN_STD` trong model.py). 0.6 giữ
+    # nguyên hành vi cũ; hạ thấp là một biến thí nghiệm, không phải mặc
+    # định mới. Eval dùng mean (deterministic) nên sàn này chỉ đổi mức
+    # khám phá khi train.
+    min_policy_std: float = 0.6
 
     # --- Mục tiêu ---
     goal_dim: int = 4
@@ -105,6 +110,11 @@ class ModelConfig:
             )
         if self.plan_elite >= self.plan_samples:
             raise ValueError('plan_elite phải nhỏ hơn plan_samples.')
+        if (isinstance(self.min_policy_std, bool)
+                or not isinstance(self.min_policy_std, (int, float))
+                or not math.isfinite(self.min_policy_std)
+                or self.min_policy_std <= 0):
+            raise ValueError('min_policy_std must be a positive finite number')
         if self.latent_dim < 2:
             raise ValueError('latent_dim phải >= 2, nếu không KL không nghĩa được.')
         if (isinstance(self.goal_dim, bool)

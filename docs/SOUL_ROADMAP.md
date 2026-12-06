@@ -1,0 +1,109 @@
+# Soul-AI roadmap after the external audit
+
+Status: working document. Every item here is either **measured**, **already
+measured and rejected**, or **not yet measured**; nothing is claimed as a win
+until it passes the gate below. This file exists so the audit's 20 suggestions
+do not turn into a wish list.
+
+Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
+
+1. Pre-register a fresh evaluation block that has never been scored.
+2. Train an A/B pair from the same seed with only the treatment differing.
+3. Adopt only when the training reward does not materially regress **and**
+   the paired holdout bootstrap 95% lower bound is strictly `> 0`
+   (`rng=np.random.default_rng(7)`, 2000 resamples, sorted lower index `49`).
+4. Then confirm on a second, fully fresh block before flipping any default.
+
+---
+
+## Triage of the audit table
+
+| # | Audit claim | Verdict | Evidence / decision |
+|---|---|---|---|
+| A | Imagination clamp kills the actor gradient | **Real but fix is unsafe as proposed** | Measured below. Hard clamp keeps the **correct sign**; `tanh` flips sign near saturation; straight-through overstates ~5x. Do not swap blindly. |
+| B | Policy std floor `0.6` is too high | **Real lever, now testable** | Added `model.min_policy_std` (default still `0.6`). A/B pre-registered below. |
+| C | Imagine only from the last step | **Already measured worse** | `trainer.py` records that random/multi-step starts raised imagined reward std `3.28 -> 8.77` and collapsed the policy to a constant. Not retried. |
+| D | Latent leaks across episode boundaries | **Does not fire with the current sampler** | `memory.py` cuts windows inside one episode (`start` in `[0, L-seq-1]`), so `valid=0` can only occur at a terminal row at the end of a window; the carried `z` is then unused. Revisit if sampling ever crosses boundaries. |
+| E | `plan_iters`, `normalize_advantage`, `warmup_updates` are dead | **True, but removal is a breaking change** | No read sites outside `config.py`. Rx: `Config.from_dict` passes saved keys as constructor kwargs, so deleting fields makes old checkpoints fail to load. Keep them, label reserved, remove only with a config-version migration. (A real CEM exists in `soul/plan.py` for diagnostics, not in `Soul.act`.) |
+| F | Reward/value use MSE instead of symlog + two-hot | **Real, deferred** | Changes head output shape and checkpoint format, needs full retrain. Own pre-registered track. |
+| G | Reward/continue are not goal-conditioned | **Real, deferred** | Checkpoint format + retrain, same reason as F. |
+| H | Grid observation is flattened into 256 slots | **Real for MiniCraft, deferred** | Needs a spatial encoder and its own benchmark; not a Pendulum change. |
+| I | The brain never controls MiniCraft | **Highest-value gap, separate track** | Phase-0 only predicts; MiniCraft control is hand-written skill. This is the real product milestone, not a Tier-0 patch. |
+| J | Memory/skills are heuristic and not trained | Deferred | Needs an architecture decision before code. |
+| K | No exploration / calibrated OOD | Deferred | Needs a calibrated `surprise` first. |
+| L | Single checkpoint / single environment | Acknowledged | Multi-seed holdout blocks already used; multi-env is Tier 3. |
+| M | Gaussian latent variance inflation | Acknowledged | `kl_post_weight=0`, `latent_std_max=1.5` are measured settings; categorical latent is Tier 1. |
+
+---
+
+## Measured: the clamp-gradient claim (audit item A)
+
+Probe: real `PolicyHead`, fixed `logstd = log(0.6)`, toy loss `(a - (-0.5))^2`,
+4000 noise draws per mean. Correct gradient sign is **negative** for
+`mean < -0.5` and **positive** for `mean > -0.5`.
+
+| mean | frac `|u|>1` | dL/dmean clamp | tanh | straight-through |
+|---:|---:|---:|---:|---:|
+| -1.5 | 0.793 | -0.0660 | -0.0931 | -0.8550 |
+| -1.0 | 0.500 | -0.0218 | **+0.0064** | -0.5066 |
+| -0.5 | 0.202 | +0.3331 | +0.3413 | +0.1363 |
+|  0.0 | 0.099 | +0.8906 | +0.7817 | +1.0014 |
+| +0.5 | 0.213 | +1.2775 | +1.0253 | +1.8783 |
+| +1.0 | 0.497 | +1.0347 | +0.9195 | +2.5311 |
+| +1.5 | 0.799 | +0.4655 | +0.6153 | +2.8723 |
+
+What this means:
+
+- Clamp is **not** "gradient = 0 everywhere outside the range": the unclipped
+  tail still carries a correctly signed (if diluted) gradient.
+- `tanh` squash gets the sign wrong at `mean = -1.0`; it is not a drop-in fix.
+- Straight-through restores magnitude but overstates it ~5x and can push a
+  saturated mean further out. Not safe.
+- Conclusion: item A is a real limitation near saturation, but it needs a
+  targeted experiment (e.g. bound/parameterise the mean inside `[-1, 1]`),
+  not a one-line swap. Left open, no default change.
+
+---
+
+## Pre-registered: policy std floor (item B)
+
+Implementation: `model.min_policy_std` (default `0.6`) is threaded through
+`PolicyHead.sample`, `log_prob`, `entropy`, and the imagined actor rollout.
+Default behaviour is unchanged.
+
+Tuning run (registered before launch):
+
+- Script: `scripts/experiment_plan_value_training.py`
+- Train seed `6`, 100 episodes, both arms `plan_value_weight=0`,
+  `plan_samples=96`.
+- Base arm: `min_policy_std=0.6`. Variant arm: `min_policy_std=0.15`.
+- Eval block `9940-9959` (fresh, never scored).
+- Gate: `planner free policy (base -> variant)` paired mean diff `> 0` and
+  bootstrap lower `> 0`; `variant_train_last20_mean` no worse than
+  `base_train_last20_mean - 1.0`.
+- Confirm only if tuning passes: train seed `7`, eval block `9960-9979`,
+  same gate.
+- If it fails: record it, keep the default `0.6`, close the floor question.
+
+---
+
+## Tier 1 / 2 (after the floor question)
+
+Each of these gets its own pre-registered block and a doc section before any
+code lands.
+
+1. **Reward/value symlog + two-hot** (F): new head format, retrain Pendulum,
+   gate on return and reward R².
+2. **Goal-conditioned reward/continue** (G): checkpoint v2, multi-goal gate.
+3. **Categorical latent** (M): remove variance inflation, gate on open-loop
+   prediction at H=1..20 and policy return.
+4. **Spatial MiniCraft encoder** (H) and **RSSM-driven MiniCraft control**
+   (I): the actual product milestone. Gate on real MiniCraft return versus the
+   hand-written skill, not on Pendulum.
+
+## Explicit do-not-do
+
+- Do not chase position feedback on Pendulum; it is saturated.
+- Do not enable `plan_distill_weight > 0` online; measured failure.
+- Do not compare across blocks; do not open Confirm before the protocol locks.
+- Do not remove dead config fields without a checkpoint-config migration.

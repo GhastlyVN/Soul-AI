@@ -37,9 +37,9 @@ import torch
 import torch.nn.functional as F
 
 try:
-    from .model import MIN_STD, _logstd_to_std, _logvar_to_std
+    from .model import _logstd_to_std, _logvar_to_std
 except ImportError:  # pragma: no cover - chạy trực tiếp như script
-    from model import MIN_STD, _logstd_to_std, _logvar_to_std
+    from model import _logstd_to_std, _logvar_to_std
 
 
 def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
@@ -94,7 +94,7 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
         # phai uoc luong bang mau. Day cung la cach Dreamer lam voi
         # hanh dong lien tuc.
         ls = torch.maximum(logstd, torch.full_like(
-            logstd, math.log(MIN_STD)))
+            logstd, math.log(policy_head.min_std)))
         if policy_head.cont_dim:
             cont_action = mean + torch.randn_like(mean) * _logstd_to_std(ls)
             # Environment and replay store actions clipped to [-1, 1].

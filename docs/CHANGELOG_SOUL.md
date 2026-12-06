@@ -277,3 +277,10 @@ ollout and 	rain in
   own-weight (-10.01, lower -19.52). w=2 also beats w=0 on this fourth seed
   (planner +44.16, lower +19.29; policy +10.13, lower +3.02). Weight sweep
   closed: w=2 is the training-time choice.
+
+- Added docs/SOUL_ROADMAP.md: triage of the external audit, with the measured
+  clamp-gradient probe (hard clamp keeps correct sign; tanh flips sign near
+  saturation; straight-through overstates), the already-rejected multi-step
+  start, the non-firing boundary leak, and the dead-config checkpoint caveat.
+  Registered the next A/B: model.min_policy_std 0.15 vs 0.6 on train seed 6,
+  eval block 9940-9959, confirm seed 7 on 9960-9979. Default stays 0.6.

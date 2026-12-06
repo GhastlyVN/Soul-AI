@@ -347,11 +347,13 @@ class PolicyHead(nn.Module):
     hanh dong o giua chung, vo nghia.
     """
 
-    def __init__(self, hidden, latent, action_dim, goal_dim, discrete_dim):
+    def __init__(self, hidden, latent, action_dim, goal_dim, discrete_dim,
+                 min_std: float = MIN_STD):
         super().__init__()
         self.action_dim = action_dim
         self.discrete_dim = discrete_dim
         self.cont_dim = action_dim - discrete_dim
+        self.min_std = float(min_std)
         d_in = hidden + latent + goal_dim
         self.to_mean = mlp([d_in, hidden, self.cont_dim]) if self.cont_dim else None
         self.to_logstd = nn.Linear(d_in, self.cont_dim) if self.cont_dim else None
@@ -382,7 +384,8 @@ class PolicyHead(nn.Module):
             # ~0.001 va hanh dong het ngau nhien — model khong con kham
             # pha gi duoc nua. `logstd` o day la log-lech-chuan.
             logstd = torch.maximum(logstd, torch.as_tensor(
-                math.log(MIN_STD), device=logstd.device, dtype=logstd.dtype))
+                math.log(self.min_std), device=logstd.device,
+                dtype=logstd.dtype))
         if deterministic:
             cont = mean
         else:
@@ -414,7 +417,7 @@ class PolicyHead(nn.Module):
             # phan bo khac nhau: REINFORCE se uoc luong gradient cua mot
             # phan bo ma policy khong bao gio lay mau tu.
             ls = torch.maximum(logstd, torch.full_like(
-                logstd, math.log(MIN_STD)))
+                logstd, math.log(self.min_std)))
             std = _logstd_to_std(ls)
             # Tong over cac chieu lien tuc de ra mot so cho moi hanh dong.
             parts.append(
@@ -435,7 +438,7 @@ class PolicyHead(nn.Module):
         # tinh tren logstd chua chan, gradient entropy se keo std xuong
         # duoi MIN_STD ma khong bao gio duoc dung.
         ls = torch.maximum(logstd, torch.full_like(
-            logstd, math.log(MIN_STD)))
+            logstd, math.log(self.min_std)))
         ent = (ls + const).sum(-1)
         if self.discrete_dim:
             ent = ent + (-(F.log_softmax(logits, -1) * F.softmax(logits, -1)).sum(-1))
@@ -481,7 +484,8 @@ class SoulModel(nn.Module):
         self.action_effect_head = ActionEffectHead(m.hidden_dim, m.latent_dim,
                                                  m.action_dim)
         self.policy_head = PolicyHead(m.hidden_dim, m.latent_dim, m.action_dim,
-                                      self.goal_dim, m.discrete_dim)
+                                      self.goal_dim, m.discrete_dim,
+                                      min_std=m.min_policy_std)
         self.value_head = ValueHead(m.hidden_dim, m.latent_dim, self.goal_dim)
 
     def num_parameters(self) -> int:

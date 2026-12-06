@@ -1891,3 +1891,36 @@ class PolicyGradientFineTuneTests(unittest.TestCase):
         after = list(soul.model.policy_head.parameters())
         self.assertTrue(any(not torch.equal(a, b)
                             for a, b in zip(before, after)))
+
+
+class PolicyStdFloorTests(unittest.TestCase):
+    def test_min_policy_std_is_configurable_and_round_trips(self):
+        self.assertEqual(ModelConfig().min_policy_std, 0.6)
+        for value in (0.0, -0.1, float('nan'), float('inf'), True):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, 'min_policy_std'):
+                    ModelConfig(min_policy_std=value)
+        cfg = Config()
+        cfg.model.min_policy_std = 0.15
+        restored = Config.from_dict(cfg.to_dict())
+        self.assertEqual(restored.model.min_policy_std, 0.15)
+        self.assertAlmostEqual(Soul(cfg).model.policy_head.min_std, 0.15)
+
+    def test_sample_and_entropy_use_the_configured_floor(self):
+        import math
+
+        import torch
+
+        cfg = Config()
+        cfg.model.min_policy_std = 0.15
+        head = Soul(cfg).model.policy_head
+        mean = torch.zeros(1, head.cont_dim)
+        logstd = torch.full((1, head.cont_dim), -8.0)
+        with torch.no_grad():
+            samples = torch.stack(
+                [head.sample(mean, logstd, None) for _ in range(4000)])
+        self.assertAlmostEqual(float(samples.std()), 0.15, delta=0.01)
+        ent = head.entropy(logstd, None)
+        want = head.cont_dim * (
+            0.5 * math.log(2 * math.pi * math.e) + math.log(0.15))
+        self.assertAlmostEqual(float(ent[0]), want, places=4)

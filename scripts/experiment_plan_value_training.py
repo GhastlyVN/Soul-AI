@@ -57,7 +57,8 @@ def build_cfg():
     return cfg
 
 
-def train(seed, episodes, weight, plan_samples=0, distill_weight=0.0):
+def train(seed, episodes, weight, plan_samples=0, distill_weight=0.0,
+          variant_overrides=None):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     cfg = build_cfg()
@@ -65,6 +66,8 @@ def train(seed, episodes, weight, plan_samples=0, distill_weight=0.0):
         cfg.model.plan_samples = int(plan_samples)
     cfg.model.plan_value_weight = float(weight)
     cfg.model.plan_distill_weight = float(distill_weight)
+    for key, value in (variant_overrides or {}).items():
+        setattr(cfg.model, key, value)
     soul = Soul(cfg)
     env = PendulumEnv()
     rewards = []
@@ -145,6 +148,8 @@ def main():
                     help='Online planner-distillation weight (variant arm only).')
     ap.add_argument('--plan-samples', type=int, default=0,
                     help='Override cfg.model.plan_samples (0 keeps default).')
+    ap.add_argument('--variant-min-policy-std', type=float, default=None,
+                    help='Variant-only policy std floor (base arm keeps 0.6).')
     ap.add_argument('--checkpoint-dir', type=str, default='')
     ap.add_argument('--out', type=str, default='')
     args = ap.parse_args()
@@ -160,7 +165,9 @@ def main():
 
     variant, variant_train, variant_losses = train(
         args.train_seed, args.train_episodes, args.weight, args.plan_samples,
-        args.distill_weight)
+        args.distill_weight,
+        variant_overrides=({'min_policy_std': args.variant_min_policy_std}
+                           if args.variant_min_policy_std is not None else None))
 
     base_checkpoint = variant_checkpoint = ''
     if args.checkpoint_dir:
@@ -189,6 +196,7 @@ def main():
         'eval_seed_offset': args.eval_seed_offset,
         'weight': args.weight,
         'distill_weight': args.distill_weight,
+        'variant_min_policy_std': args.variant_min_policy_std,
         'base_train_last20_mean': float(np.mean(base_train[-20:])),
         'variant_train_last20_mean': float(np.mean(variant_train[-20:])),
         'base_train_last20_losses': loss_means(base_losses),
