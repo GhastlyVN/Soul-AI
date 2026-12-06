@@ -55,12 +55,35 @@ class SkillMemory:
         self.maxlen = maxlen
         self.skills: List[Dict[str, Any]] = []
 
+    @staticmethod
+    def _merge_action(old: Any, new: Any) -> Any:
+        """Trộn hành động của kỹ năng đã có với lần quan sát mới.
+
+        Trước đây khi gộp theo tên, `action` bị đóng băng ở lần tạo đầu tiên,
+        nên một kỹ năng được tái sử dụng nhiều lần mãi thiên về hành động cũ
+        dù chính sách đã tiến hoá. Dùng trung bình mũ 0.7/0.3, đồng bộ với cách
+        trộn `confidence`, để kỹ năng bám theo hành động gần đây.
+        """
+        if new is None:
+            return old
+        if old is None:
+            return new
+        try:
+            a_old = np.asarray(old, dtype=np.float32).reshape(-1)
+            a_new = np.asarray(new, dtype=np.float32).reshape(-1)
+        except (TypeError, ValueError):
+            return new
+        if a_old.size == 0 or a_old.size != a_new.size:
+            return new
+        return (0.7 * a_old + 0.3 * a_new).astype(np.float32)
+
     def add(self, skill: Dict[str, Any]):
         for existing in self.skills:
             if existing.get('name') == skill.get('name'):
                 existing['confidence'] = float(existing.get('confidence', 0.0)) * 0.7 + float(skill.get('confidence', 0.0)) * 0.3
                 existing['count'] = int(existing.get('count', 1)) + 1
                 existing['last_seen'] = skill.get('last_seen')
+                existing['action'] = self._merge_action(existing.get('action'), skill.get('action'))
                 return
         self.skills.append({**skill, 'count': 1})
         if len(self.skills) > self.maxlen:

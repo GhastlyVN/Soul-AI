@@ -634,6 +634,32 @@ class SoulRegressionTests(unittest.TestCase):
         # Mỗi mục tiêu chỉ xuất hiện một lần -> chưa đủ min_events.
         self.assertEqual(summarized, [])
 
+    def test_skill_memory_merges_action_by_ema(self):
+        from soul.memory import SkillMemory
+
+        mem = SkillMemory()
+        mem.add({'name': 'approach', 'confidence': 0.5,
+                 'action': np.array([0.0], dtype=np.float32)})
+        mem.add({'name': 'approach', 'confidence': 0.5,
+                 'action': np.array([1.0], dtype=np.float32)})
+
+        skill = mem.skills[0]
+        self.assertEqual(skill['count'], 2)
+        # 0.7 * 0.0 + 0.3 * 1.0 == 0.3, thay cho viec dong bang o 0.0.
+        np.testing.assert_allclose(
+            skill['action'], np.array([0.3], dtype=np.float32), rtol=1e-6)
+
+    def test_skill_memory_falls_back_when_action_shapes_differ(self):
+        from soul.memory import SkillMemory
+
+        mem = SkillMemory()
+        mem.add({'name': 'mix', 'confidence': 0.5,
+                 'action': np.array([0.0, 0.0], dtype=np.float32)})
+        mem.add({'name': 'mix', 'confidence': 0.5,
+                 'action': np.array([1.0], dtype=np.float32)})
+        np.testing.assert_allclose(
+            mem.skills[0]['action'], np.array([1.0], dtype=np.float32))
+
     def test_soul_archive_can_persist_and_restore(self):
         cfg = Config()
         soul = Soul(cfg)
