@@ -291,17 +291,49 @@ class MemoryManager:
 
         return created[:max_skills]
 
+    # Minimum graded context similarity for a non-'important' skill to be
+    # recalled. 0.5 corresponds to mean |a - b| <= 1 in the context's own units.
+    _RECALL_MATCH_MIN = 0.5
+
+    @staticmethod
+    def _similarity(a: Any, b: Any) -> float:
+        """Độ tương đồng có thứ tự trong [0, 1] giữa hai giá trị bối cảnh.
+
+        - 1.0 khi hai giá trị vô hướng không phải số bằng nhau (chuỗi/bool)
+          hoặc khi cả hai key đều vắng mặt;
+        - với số và vector: ``1 / (1 + mean|a - b|)`` nên bối cảnh lân cận vẫn
+          được nhớ, không chỉ bối cảnh trùng khít;
+        - dict lồng nhau: trung bình đệ quy theo key;
+        - 0.0 khi khác kiểu hoặc thiếu key.
+        """
+        if a is None or b is None:
+            return 1.0 if a is b else 0.0
+        if isinstance(a, (str, bytes, bool)) or isinstance(b, (str, bytes, bool)):
+            return 1.0 if a == b else 0.0
+        if isinstance(a, dict) and isinstance(b, dict):
+            keys = set(a) | set(b)
+            if not keys:
+                return 1.0
+            return float(np.mean(
+                [MemoryManager._similarity(a.get(k), b.get(k)) for k in keys]))
+        try:
+            va = np.asarray(a, dtype=np.float64).reshape(-1)
+            vb = np.asarray(b, dtype=np.float64).reshape(-1)
+        except (TypeError, ValueError):
+            return 1.0 if a == b else 0.0
+        if va.size != vb.size:
+            return 0.0
+        if va.size == 0:
+            return 1.0
+        return float(1.0 / (1.0 + float(np.mean(np.abs(va - vb)))))
+
     def recall_skills(self, context: Optional[Dict[str, Any]] = None,
                      *, limit: int = 5) -> List[Dict[str, Any]]:
-        """Tìm các skill có cùng bối cảnh nhất."""
-        def _matches(a, b):
-            if isinstance(a, (list, tuple, np.ndarray)) or isinstance(b, (list, tuple, np.ndarray)):
-                try:
-                    return bool(np.array_equal(np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)))
-                except Exception:
-                    return list(a) == list(b) if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)) else str(a) == str(b)
-            return a == b
+        """Tìm các skill có cùng bối cảnh nhất.
 
+        Bối cảnh được so khớp theo độ tương đồng (xem `_similarity`) thay vì
+        đòi hỏi bằng nhau tuyệt đối, nên các skill gần giống vẫn được gọi lại.
+        """
         if not self.skills.skills:
             return []
         if context is None:
@@ -313,13 +345,12 @@ class MemoryManager:
 
         matches = []
         for skill in self.skills.skills:
-            score = 0
+            score = 0.0
             s_ctx = skill.get('context', {})
             if isinstance(s_ctx, dict):
                 for k, v in s_ctx.items():
-                    if _matches(ctx.get(k), v):
-                        score += 1
-            if score > 0 or 'important' in skill.get('tags', []):
+                    score += self._similarity(ctx.get(k), v)
+            if score >= self._RECALL_MATCH_MIN or 'important' in skill.get('tags', []):
                 confidence = float(skill.get('confidence', 0.0))
                 matches.append((score, confidence, skill))
         if not matches:
