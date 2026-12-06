@@ -1416,6 +1416,41 @@ class ImagineContinueAlignmentTests(unittest.TestCase):
         self.assertGreater(len(seen_r), 0)
         for reward_h, cont_h in zip(seen_r, seen_c):
             np.testing.assert_allclose(reward_h.numpy(), cont_h.numpy(), rtol=1e-6)
+class LambdaReturnBootstrapTests(unittest.TestCase):
+    def test_truncation_boundary_bootstraps_with_v_h_not_zero(self):
+        import torch
+        from soul.imagine import imagine_actor_critic
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 2
+        cfg.model.use_goal = True
+        soul = Soul(cfg)
+
+        B, v0 = 2, 5.0
+        h0 = torch.zeros(B, cfg.model.hidden_dim)
+        z0 = torch.zeros(B, cfg.model.latent_dim)
+        goal = torch.zeros(B, cfg.model.goal_dim)
+        soul.model.reward_head.forward = lambda h, z: torch.zeros(h.shape[0])
+        soul.model.continue_head.forward = lambda h, z: torch.full((h.shape[0],), 20.0)
+        soul.model.value_head.forward = lambda h, z, g: torch.full((h.shape[0],), v0)
+
+        gamma, lam, horizon = 0.5, 0.95, 2
+        out = imagine_actor_critic(
+            soul.model, h0, z0, goal, soul.model.reward_head,
+            soul.model.continue_head, soul.model.value_head,
+            soul.model.policy_head, gamma, lam, horizon)
+
+        targets = out['value_targets']
+        # V^lambda_H = V(s_H) = v0; r=0 and cont=1 make the boundary gamma*v0.
+        expected_last = gamma * v0
+        expected_first = gamma * ((1 - lam) * v0 + lam * expected_last)
+        np.testing.assert_allclose(float(targets[0, -1]), expected_last, rtol=1e-4)
+        np.testing.assert_allclose(float(targets[0, 0]), expected_first, rtol=1e-4)
+
 class CemActionEffectTests(unittest.TestCase):
     def test_cem_scores_the_action_effect_state(self):
         import torch

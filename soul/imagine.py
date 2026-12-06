@@ -173,7 +173,13 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
 
     def lam_return(with_grad: bool):
         """Cung mot cong thuc, dung cho ca critic (detach) lan actor."""
-        v_next = torch.zeros(B, device=h0.device, dtype=h0.dtype)
+        # Bootstrap o bien cat chuoi bang V(s_H), KHONG phai 0: buoc
+        # cuoi cua tuong tuong khong ket thuc episode. Truoc day khoi
+        # tao `v_next = 0`, nen so hang `(1-lam)*V(s_H) + lam*0` bi nhan
+        # (1-lam) thay vi bang V(s_H); muc tieu bi keo xuong va critic
+        # gan nhu khong bootstrap. Khoi tao `v_next = v_h` (da detach)
+        # de so hang `lam*V^lambda_H` tra ve dung V(s_H).
+        v_next = v_h
         seq = [None] * horizon
         for t in reversed(range(horizon)):
             boot = vs[:, t + 1].detach() if t + 1 < horizon else v_h
@@ -229,6 +235,7 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
         'actor': actor,
         'critic': value_loss,
         'entropy': ent_loss,
+        'value_targets': next_values,
         'mean_abs': mean.detach().abs().mean(),
         'std_mean': _logstd_to_std(logstd).mean().detach(),
     }
