@@ -72,6 +72,9 @@ class ModelConfig:
     plan_horizon: int = 8
     plan_samples: int = 96
     plan_elite: int = 10
+    # Reserved: only the diagnostic CEM in `soul/plan.py` reads an `iters`
+    # argument; `Soul.act()` does one sampling pass and never reads this.
+    # Kept for config/checkpoint compatibility.
     plan_iters: int = 4
     # Break planner ties toward actions rarely used in the current episode.
     # Only applied when every discrete action is scored (exhaustive planning).
@@ -304,6 +307,8 @@ class TrainConfig:
     gamma: float = 0.99
     # Chuẩn hoá lợi thế: chuẩn hoá theo lô làm loss policy ổn định hơn
     # nhiều so với giữ thang tuyệt đối.
+    # Reserved: the old REINFORCE path that read this was removed; the
+    # imagined actor-critic does not use it. Kept for checkpoint compatibility.
     normalize_advantage: bool = True
     # Entropy bonus trong TUONG TUONG (xem imagine.py).
     #
@@ -330,6 +335,8 @@ class TrainConfig:
     # (0.002676 -> 0.002334) và tăng độ phân biệt action thật/dao động
     # từ 1.71x lên 2.97x. Chạy thêm một optimizer step là chi phí đã đo.
     updates_per_batch: int = 2
+    # Reserved: no current schedule reads this. Kept for checkpoint
+    # compatibility (see docs/SOUL_ROADMAP.md, audit item E).
     warmup_updates: int = 100
     seed: int = 0
 
