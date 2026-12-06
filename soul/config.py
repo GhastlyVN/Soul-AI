@@ -96,6 +96,10 @@ class ModelConfig:
     # 0.0 = tat. Khi > 0, them loss MSE giua policy mean va action
     # duoc planner chon (chi cho phan lien tuc).
     plan_distill_weight: float = 0.0
+    # Trong so behaviour cloning tren du lieu replay (0.0 = tat, giu nguyen
+    # hanh vi cu). Dung cho bai co hanh dong roi rac: policy hoc truc tiep
+    # tu hanh dong da ghi, khong cho doi actor-critic tuong tuong.
+    bc_weight: float = 0.0
 
     def __post_init__(self):
         for name, value in (('action_dim', self.action_dim),
@@ -157,6 +161,11 @@ class ModelConfig:
                 or self.plan_distill_weight < 0):
             raise ValueError(
                 'plan_distill_weight must be a non-negative finite number')
+        if (isinstance(self.bc_weight, bool)
+                or not isinstance(self.bc_weight, (int, float))
+                or not math.isfinite(self.bc_weight)
+                or self.bc_weight < 0):
+            raise ValueError('bc_weight must be a non-negative finite number')
 
 
 @dataclass

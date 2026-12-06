@@ -1,0 +1,365 @@
+"""First closed-loop check that the learned brain controls MiniCraft.
+
+Pipeline: collect T_wood expert trajectories on train seeds, fit the Soul
+encoder/RSSM and clone the expert into the discrete policy head, then let the
+policy alone drive MiniCraft on fresh dev seeds. The expert is privileged
+(full map); the policy sees only the 7x7 observation, so this measures how much
+of the expert behaviour survives the information loss. It is imitation, not
+autonomous RL, and it is not a skill-promotion result.
+
+Pre-registered gate (before the run):
+  primary   success rate, brain vs seeded random, paired bootstrap lower > 0
+  secondary mean episode reward, brain vs seeded random, lower > 0
+The expert arm is a reference ceiling, not a gate. If the primary is tied but
+the secondary is positive the report says PARTIAL, not PASS.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+import torch
+
+from minicraft import MiniCraftEnv, MiniCraftExpert, MiniCraftSafetyController
+from soul.config import Config
+from soul.memory import Episode
+from soul.soul import Soul
+
+
+TASK = "T_wood"
+ACTIONS = 9
+
+
+def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
+              bc_weight=1.0, policy_lr=1e-3, device="cpu") -> Config:
+    cfg = Config(device=device)
+    m = cfg.model
+    m.hidden_dim, m.latent_dim = hidden_dim, latent_dim
+    m.action_dim = m.discrete_dim = ACTIONS
+    # The planner is not used for the cloned policy; keep it cheap and valid.
+    m.plan_samples, m.plan_elite = 16, 4
+    m.bc_weight = float(bc_weight)
+    t = cfg.train
+    t.seq_len, t.batch_size = seq_len, batch_size
+    t.updates_per_batch = 1
+    t.imagine_horizon = 4
+    t.warmup_updates = 0
+    t.policy_lr = float(policy_lr)
+    # BC is the only policy signal here; the imagined actor/value losses would
+    # fight it and add cost without being measured by this run.
+    t.w_policy = 0.0
+    t.w_value = 0.0
+    t.entropy_weight = 0.0
+    return cfg
+
+
+def collect_expert(soul: Soul, seeds, max_ticks=300) -> list[dict]:
+    """Run the privileged T_wood expert and return raw trajectories.
+
+    Stops at the first T_wood success. Padding an episode with the expert's
+    post-success noops would teach the policy to stand still; short episodes
+    are instead skipped when replay is built. Every observation is encoded
+    once to build the feature schema before episodes are added to replay.
+    """
+    expert = MiniCraftExpert(TASK)
+    safety = MiniCraftSafetyController()
+    trajectories = []
+    for seed in seeds:
+        env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
+        obs = env.observe()
+        rows = []
+        success = False
+        while not env.done:
+            action = expert.expert_action(obs, env)
+            decision = safety.filter(obs, action)
+            applied = int(decision.applied_action)
+            next_obs, reward, done, info = env.step(applied)
+            # Encode every observation (including the terminal one) so the
+            # feature schema is complete before replay is filled and frozen.
+            soul.enc.encode(next_obs)
+            rows.append({
+                "obs": next_obs,
+                "action": applied,
+                "reward": float(reward),
+                "done": bool(done),
+                "blocked": bool(decision.blocked),
+            })
+            obs = next_obs
+            success = bool(info["task_success"][TASK])
+            if success:
+                rows[-1]["done"] = True
+                break
+        trajectories.append({
+            "seed": int(seed),
+            "success": success,
+            "steps": len(rows),
+            "rows": rows,
+        })
+    return trajectories
+
+
+def episodes_from_trajectories(soul: Soul, trajectories) -> tuple[int, int]:
+    goal = np.zeros(soul.cfg.model.goal_dim, np.float32)
+    added = skipped = 0
+    for traj in trajectories:
+        if len(traj["rows"]) < soul.cfg.train.seq_len + 1:
+            skipped += 1
+            continue
+        ep = Episode()
+        for row in traj["rows"]:
+            enc = soul.enc.encode(row["obs"])
+            action = np.eye(ACTIONS, dtype=np.float32)[row["action"]]
+            ep.append(enc, action, row["reward"],
+                      0.0 if row["done"] else 1.0, goal, None)
+        soul.replay.add_episode(ep)
+        added += 1
+    return added, skipped
+
+
+def train(soul: Soul, updates: int) -> dict:
+    history = []
+    started = time.perf_counter()
+    for index in range(updates):
+        loss = soul.learn(force=True)
+        if loss is None:
+            raise RuntimeError(f"update {index} returned no loss")
+        if not np.isfinite(loss["total"]):
+            raise RuntimeError(f"non-finite update at step {index}: {loss}")
+        history.append(loss)
+        if index % 200 == 0 or index == updates - 1:
+            print(f"[train] {index + 1}/{updates} "
+                  f"total={loss['total']:.3f} bc={loss['bc']:.4f} "
+                  f"{time.perf_counter() - started:.0f}s", flush=True)
+    windows = [h["bc"] for h in history[:20]]
+    tail = [h["bc"] for h in history[-20:]]
+    return {
+        "updates": len(history),
+        "wall_seconds": time.perf_counter() - started,
+        "bc_first20_mean": float(np.mean(windows)),
+        "bc_last20_mean": float(np.mean(tail)),
+        "total_last20_mean": float(np.mean([h["total"] for h in history[-20:]])),
+        "final": history[-1],
+    }
+
+
+def run_episode(soul, arm: str, seed: int, max_ticks: int,
+                expert=None) -> dict:
+    env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
+    safety = MiniCraftSafetyController()
+    rng = np.random.default_rng(int(seed) * 7919 + 17)
+    obs = env.observe()
+    if arm == "brain":
+        soul.reset_state()
+        soul.set_goal(np.zeros(soul.cfg.model.goal_dim, np.float32))
+    total_reward = 0.0
+    blocks = 0
+    steps = 0
+    success = False
+    info = {}
+    while not env.done:
+        if arm == "random":
+            action = int(rng.integers(0, ACTIONS))
+        elif arm == "expert":
+            action = int(expert.expert_action(obs, env))
+        elif arm == "brain":
+            vector = soul.act(obs, deterministic=True)
+            action = int(np.argmax(vector))
+        else:
+            raise ValueError(f"unknown arm: {arm}")
+        decision = safety.filter(obs, action)
+        applied = int(decision.applied_action)
+        blocks += int(decision.blocked)
+        next_obs, reward, done, info = env.step(applied)
+        total_reward += float(reward)
+        steps += 1
+        success = bool(info.get("task_success", {}).get(TASK, False))
+        if arm == "brain":
+            onehot = np.eye(ACTIONS, dtype=np.float32)[applied]
+            soul.observe(next_obs, onehot, float(reward), done,
+                         record=False)
+        obs = next_obs
+        # All arms stop at the first success so the reward comparison covers
+        # the same pre-success window instead of post-task wandering.
+        if success:
+            break
+    return {
+        "seed": int(seed),
+        "success": success,
+        "reward": total_reward,
+        "wood": int(env.inventory["wood"]),
+        "steps": steps,
+        "death": bool(info.get("death", False)),
+        "safety_blocks": blocks,
+    }
+
+
+def bootstrap_lower(diff, draws: int = 2000) -> float:
+    """Paired bootstrap 95% lower bound, fixed project recipe."""
+    diff = np.asarray(diff, dtype=np.float64)
+    rng = np.random.default_rng(7)
+    idx = rng.integers(0, diff.size, size=(draws, diff.size))
+    means = diff[idx].mean(axis=1)
+    means.sort()
+    return float(means[49])
+
+
+def compare(name: str, base: list[dict], variant: list[dict]) -> dict:
+    out = {"name": name}
+    for key in ("success", "reward", "wood"):
+        a = np.asarray([row[key] for row in base], dtype=np.float64)
+        b = np.asarray([row[key] for row in variant], dtype=np.float64)
+        diff = b - a
+        out[key] = {
+            "base_mean": float(a.mean()),
+            "variant_mean": float(b.mean()),
+            "paired_mean_diff": float(diff.mean()),
+            "bootstrap_lower_95": bootstrap_lower(diff),
+            "wins": int((diff > 0).sum()),
+            "n": int(diff.size),
+        }
+    out["base"] = base
+    out["variant"] = variant
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--train-seed-start", type=int, default=0)
+    ap.add_argument("--train-seed-count", type=int, default=240)
+    ap.add_argument("--eval-seed-start", type=int, default=1100)
+    ap.add_argument("--eval-seed-count", type=int, default=20)
+    ap.add_argument("--updates", type=int, default=3000)
+    ap.add_argument("--max-ticks", type=int, default=300)
+    ap.add_argument("--seq-len", type=int, default=6)
+    ap.add_argument("--hidden-dim", type=int, default=64)
+    ap.add_argument("--latent-dim", type=int, default=16)
+    ap.add_argument("--bc-weight", type=float, default=1.0)
+    ap.add_argument("--policy-lr", type=float, default=1e-3)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--out", default="results/minicraft_brain_control.json")
+    args = ap.parse_args()
+
+    if not 0 <= args.train_seed_start + args.train_seed_count - 1 <= 999:
+        ap.error("train seeds must stay in 0..999")
+    if not 1000 <= args.eval_seed_start + args.eval_seed_count - 1 <= 1999:
+        ap.error("eval seeds must stay in 1000..1999 (dev range)")
+    if args.eval_seed_count < 2:
+        ap.error("eval count must be at least 2 for a paired bootstrap")
+    if args.seq_len < 1:
+        ap.error("seq-len must be positive")
+
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+    cfg = build_cfg(hidden_dim=args.hidden_dim, latent_dim=args.latent_dim,
+                    seq_len=args.seq_len,
+                    bc_weight=args.bc_weight, policy_lr=args.policy_lr,
+                    device=args.device)
+    soul = Soul(cfg)
+
+    train_seeds = list(range(args.train_seed_start,
+                             args.train_seed_start + args.train_seed_count))
+    eval_seeds = list(range(args.eval_seed_start,
+                            args.eval_seed_start + args.eval_seed_count))
+
+    started = time.perf_counter()
+    trajectories = collect_expert(soul, train_seeds, max_ticks=args.max_ticks)
+    collected = sum(len(t["rows"]) for t in trajectories)
+    expert_train_success = float(np.mean([t["success"] for t in trajectories]))
+    print(f"[collect] {len(trajectories)} episodes, {collected} transitions, "
+          f"expert success {expert_train_success:.2f}", flush=True)
+
+    soul.enc.freeze_schema()
+    added, skipped = episodes_from_trajectories(soul, trajectories)
+    if not added:
+        raise RuntimeError("no collected episode is long enough for a window")
+    if added < cfg.train.batch_size:
+        # Tiny smoke runs can have fewer usable episodes than the batch. Keep
+        # the run valid instead of silently returning None from `learn`.
+        cfg.train.batch_size = max(1, added)
+    print(f"[replay] {added} episodes (skipped {skipped})", flush=True)
+
+    trained = train(soul, args.updates)
+
+    expert = MiniCraftExpert(TASK)
+    arms = {"random": [], "expert": [], "brain": []}
+    for seed in eval_seeds:
+        for arm in arms:
+            arms[arm].append(run_episode(
+                soul, arm, seed, args.max_ticks, expert=expert))
+        last = arms["brain"][-1]
+        print(f"[eval] seed {seed}: brain success={last['success']} "
+              f"reward={last['reward']:.2f} wood={last['wood']}", flush=True)
+
+    brain_vs_random = compare("brain_vs_random", arms["random"], arms["brain"])
+    expert_vs_random = compare("expert_vs_random", arms["random"], arms["expert"])
+    brain_vs_expert = compare("brain_vs_expert", arms["expert"], arms["brain"])
+    primary = brain_vs_random["success"]
+    secondary = brain_vs_random["reward"]
+    if primary["bootstrap_lower_95"] > 0:
+        verdict = "PASS"
+    elif secondary["bootstrap_lower_95"] > 0:
+        verdict = "PARTIAL"
+    else:
+        verdict = "FAIL"
+
+    report = {
+        "schema_version": 1,
+        "kind": "minicraft_brain_control",
+        "status": "EXPLORATORY_SINGLE_TRAIN_SEED",
+        "verdict": verdict,
+        "protocol": {
+            "task": TASK,
+            "train_seeds": train_seeds,
+            "eval_seeds": eval_seeds,
+            "max_ticks": args.max_ticks,
+            "seq_len": args.seq_len,
+            "updates": args.updates,
+            "bc_weight": args.bc_weight,
+            "policy_lr": args.policy_lr,
+            "control": "policy argmax, deterministic, no planner",
+            "data_policy": "privileged T_wood expert, stop at first success, no padding",
+            "eval_policy": "all arms stop at first success",
+            "bootstrap": "rng=7, 2000 draws, sorted lower index 49",
+            "primary_gate": "brain_vs_random success lower > 0",
+        },
+        "collection": {
+            "episodes": len(trajectories),
+            "transitions": collected,
+            "expert_train_success": expert_train_success,
+            "episodes_added": added,
+            "episodes_skipped": skipped,
+        },
+        "training": trained,
+        "comparisons": {
+            "brain_vs_random": brain_vs_random,
+            "expert_vs_random": expert_vs_random,
+            "brain_vs_expert": brain_vs_expert,
+        },
+        "wall_seconds": time.perf_counter() - started,
+        "config": cfg.to_dict(),
+        "limits": [
+            "Imitation of a privileged full-map expert by a local 7x7 observer.",
+            "Single training seed; dev seeds become seen after this run.",
+            "Not autonomous RL and not a skill-promotion or compute claim.",
+        ],
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2, ensure_ascii=False,
+                              allow_nan=False) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "verdict": verdict,
+        "brain_vs_random": {
+            key: brain_vs_random[key] for key in ("success", "reward", "wood")
+        },
+    }, indent=2), flush=True)
+    print(f"[done] wrote {out}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

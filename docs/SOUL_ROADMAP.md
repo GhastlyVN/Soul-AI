@@ -102,6 +102,36 @@ opened.
 
 ---
 
+## Pre-registered: MiniCraft brain control (item I)
+
+First closed-loop test of the learned brain on the real MiniCraft task. This
+is imitation of a privileged expert by a local observer, not autonomous RL.
+
+- Script: `scripts/experiment_minicraft_control.py`
+- Task: `T_wood` (success = 5 wood).
+- Training data: privileged `MiniCraftExpert("T_wood")` on train seeds
+  `0-399`, stopped at the first success with **no post-success padding**.
+  Episodes shorter than `seq_len + 1 = 7` are skipped.
+- Model: `hidden=64`, `latent=16`, `action=discrete=9`, `seq_len=6`,
+  `batch=16`, `updates=3000`, `bc_weight=1.0`, `w_policy=w_value=0`,
+  `warmup_updates=0`. The only policy signal is behaviour cloning.
+- Control: deterministic policy argmax (no planner rollout).
+- Eval block: **`1200-1219` (fresh)**. All arms stop at the first success.
+- Reference: the privileged expert is a ceiling, not a gate.
+- Primary gate: brain vs seeded random `T_wood` success paired mean diff `> 0`
+  and bootstrap lower `> 0` (`rng=7`, 2000 draws, sorted lower index 49).
+- Secondary: mean episode reward, same rule; if the primary ties but the
+  secondary passes, report `PARTIAL`, not `PASS`.
+- Seeds `1100-1105` were used only for a local smoke test of the plumbing and
+  must not be used in the formal result.
+
+Implementation note: `model.bc_weight` (default `0.0`) adds a discrete
+cross-entropy loss on the recorded actions. The target is shifted by one step
+(`h_seq[:, :-1]` vs `actions[:, 1:]`) because `Episode` stores
+`(o_{t+1}, a_t)` at index `t`. Continuous BC is deliberately not implemented.
+
+---
+
 ## Tier 1 / 2 (after the floor question)
 
 Each of these gets its own pre-registered block and a doc section before any

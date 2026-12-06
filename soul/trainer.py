@@ -355,10 +355,31 @@ class Trainer:
         else:
             distill_loss = h_seq.new_zeros(())
 
+        # --- 5c. BEHAVIOUR CLONING (opt-in) ---
+        # Discrete actions only; continuous BC is intentionally not implemented
+        # because it needs a different (MSE/NLL) objective. The gradient flows
+        # through h/z on purpose: the encoder is also what the controller sees.
+        #
+        # Alignment: `Episode` stores (o_{t+1}, a_t) at index t (see
+        # `Soul.observe`), so `h_seq[k]` is the state o_{t+k+1} and the action
+        # to clone there is `actions[k+1]`. Without the shift, BC would learn
+        # the action that *produced* the current state (a backward model).
+        bc_w = float(getattr(self.cfg.model, 'bc_weight', 0.0))
+        if bc_w > 0.0 and m.policy_head.discrete_dim and seq > 1:
+            _, _, bc_logits = m.policy_head(h_seq[:, :-1], z_seq[:, :-1],
+                                            goal_t[:, :-1])
+            bc_target = actions[:, 1:].argmax(-1)
+            bc_loss = F.cross_entropy(
+                bc_logits.reshape(-1, bc_logits.shape[-1]),
+                bc_target.reshape(-1),
+            )
+        else:
+            bc_loss = h_seq.new_zeros(())
+
         total = (tc.w_recon * recon + tc.w_kl * kl + tc.w_reward * rew_pred_loss
                  + tc.w_continue * cont_loss + tc.w_action_effect * ae_loss
                  + tc.w_value * value_loss + ent_w * ent_loss
-                 + distill_w * distill_loss)
+                 + distill_w * distill_loss + bc_w * bc_loss)
 
         self.optimizer.zero_grad(set_to_none=True)
         total.backward()
@@ -390,5 +411,6 @@ class Trainer:
             'policy': float(policy_loss.item()),
             'value': float(value_loss.item()),
             'distill': float(distill_loss.item()),
+            'bc': float(bc_loss.item()),
             'grad_norm': float(grad_norm.item()),
         }

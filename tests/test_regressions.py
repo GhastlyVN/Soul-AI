@@ -1924,3 +1924,66 @@ class PolicyStdFloorTests(unittest.TestCase):
         want = head.cont_dim * (
             0.5 * math.log(2 * math.pi * math.e) + math.log(0.15))
         self.assertAlmostEqual(float(ent[0]), want, places=4)
+
+
+class BehaviourCloningTests(unittest.TestCase):
+    def test_bc_weight_defaults_off_and_round_trips(self):
+        self.assertEqual(ModelConfig().bc_weight, 0.0)
+        for value in (-1.0, float('nan'), float('inf'), True):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, 'bc_weight'):
+                    ModelConfig(bc_weight=value)
+        cfg = Config()
+        cfg.model.bc_weight = 0.5
+        restored = Config.from_dict(cfg.to_dict())
+        self.assertEqual(restored.model.bc_weight, 0.5)
+
+    def test_bc_learns_a_constant_discrete_action(self):
+        import torch
+
+        cfg = Config(device='cpu')
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = cfg.model.discrete_dim = 5
+        cfg.model.plan_samples, cfg.model.plan_elite = 4, 2
+        cfg.model.bc_weight = 1.0
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        cfg.train.updates_per_batch = 1
+        cfg.train.imagine_horizon = 1
+        cfg.train.policy_lr = 1e-2
+        cfg.train.w_policy = 0.0
+        cfg.train.w_value = 0.0
+        cfg.train.entropy_weight = 0.0
+        soul = Soul(cfg)
+
+        batch = _constant_discrete_batch(cfg, target=3)
+        torch.manual_seed(0)
+        first = soul.trainer.update(batch)['bc']
+        for _ in range(79):
+            last = soul.trainer.update(batch)
+        self.assertLess(last['bc'], first)
+        self.assertLess(last['bc'], 0.05)
+        h = torch.zeros(1, cfg.model.hidden_dim)
+        z = torch.zeros(1, cfg.model.latent_dim)
+        g = torch.zeros(1, cfg.model.goal_dim)
+        with torch.no_grad():
+            _, _, logits = soul.model.policy_head(h, z, g)
+        self.assertEqual(int(logits.argmax(-1)), 3)
+
+
+def _constant_discrete_batch(cfg, target=3):
+    b, seq = 2, cfg.train.seq_len
+    obs = np.ones((b, seq + 1, cfg.obs.max_features), np.float32)
+    actions = np.tile(
+        np.eye(cfg.model.action_dim, dtype=np.float32)[target], (b, seq, 1))
+    return {
+        'values': obs,
+        'masks': np.ones_like(obs),
+        'texts': np.zeros((b, seq + 1, cfg.obs.text_buckets), np.float32),
+        'actions': actions,
+        'rewards': np.zeros((b, seq), np.float32),
+        'continues': np.ones((b, seq), np.float32),
+        'goals': np.zeros((b, seq, cfg.model.goal_dim), np.float32),
+        'valid': np.ones((b, seq), np.float32),
+    }
