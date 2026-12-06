@@ -21,7 +21,7 @@ Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
 | # | Audit claim | Verdict | Evidence / decision |
 |---|---|---|---|
 | A | Imagination clamp kills the actor gradient | **Real but fix is unsafe as proposed** | Measured below. Hard clamp keeps the **correct sign**; `tanh` flips sign near saturation; straight-through overstates ~5x. Do not swap blindly. |
-| B | Policy std floor `0.6` is too high | **Real lever, now testable** | Added `model.min_policy_std` (default still `0.6`). A/B pre-registered below. |
+| B | Policy std floor `0.6` is too high | **Tested: rejected** | Lowering to `0.15` improved the deterministic policy (+10.17, lower +2.04) but **regressed training reward** (-72.57 → -90.80) and closed-loop planner control (-8.48, lower -15.60). Gate required no train regression → not adopted; default stays `0.6`. |
 | C | Imagine only from the last step | **Already measured worse** | `trainer.py` records that random/multi-step starts raised imagined reward std `3.28 -> 8.77` and collapsed the policy to a constant. Not retried. |
 | D | Latent leaks across episode boundaries | **Does not fire with the current sampler** | `memory.py` cuts windows inside one episode (`start` in `[0, L-seq-1]`), so `valid=0` can only occur at a terminal row at the end of a window; the carried `z` is then unused. Revisit if sampling ever crosses boundaries. |
 | E | `plan_iters`, `normalize_advantage`, `warmup_updates` are dead | **True, but removal is a breaking change** | No read sites outside `config.py`. Rx: `Config.from_dict` passes saved keys as constructor kwargs, so deleting fields makes old checkpoints fail to load. Keep them, label reserved, remove only with a config-version migration. (A real CEM exists in `soul/plan.py` for diagnostics, not in `Soul.act`.) |
@@ -84,6 +84,21 @@ Tuning run (registered before launch):
 - Confirm only if tuning passes: train seed `7`, eval block `9960-9979`,
   same gate.
 - If it fails: record it, keep the default `0.6`, close the floor question.
+
+### Result (seed 6, `9940-9959`): rejected
+
+| measure | base `0.6` | variant `0.15` | paired diff | lower 95 | wins |
+|---|---:|---:|---:|---:|---:|
+| train last-20 | -72.57 | -90.80 | **-18.23** | — | — |
+| policy-only (deterministic) | -80.14 | -69.97 | +10.17 | +2.04 | 16/20 |
+| planner `w=0` (stochastic) | -85.91 | -94.39 | -8.48 | -15.60 | 7/20 |
+
+The deterministic policy improved, but the closed-loop control and the
+training reward got worse. The pre-registered gate required the training reward
+not to regress, so the arm is **not adopted**. Default remains `0.6`. The
+policy-only gain is recorded as a lead, not a win: it would need a separate
+pre-registration (e.g. a milder floor) before another run. No confirm block was
+opened.
 
 ---
 

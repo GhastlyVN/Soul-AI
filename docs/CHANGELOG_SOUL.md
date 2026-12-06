@@ -284,3 +284,11 @@ ollout and 	rain in
   start, the non-firing boundary leak, and the dead-config checkpoint caveat.
   Registered the next A/B: model.min_policy_std 0.15 vs 0.6 on train seed 6,
   eval block 9940-9959, confirm seed 7 on 9960-9979. Default stays 0.6.
+
+- Ran the pre-registered policy std floor A/B (seed 6, eval 9940-9959):
+  base min_policy_std=0.6 vs variant 0.15. Policy-only deterministic eval
+  improved (+10.17, lower +2.04, 16/20), but train last-20 regressed
+  (-72.57 -> -90.80) and closed-loop planner w=0 regressed (-8.48, lower
+  -15.60, 7/20). Gate required no train regression, so the arm is rejected;
+  default stays 0.6 and no confirm block was opened. JSON:
+  results/actor_minstd015_seed6.json.
