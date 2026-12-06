@@ -332,3 +332,8 @@ ollout and 	rain in
   pre-registration (RL/exploration or map memory) for further MiniCraft work.
   JSONs: results/minicraft_dagger_seed0.json, minicraft_bc5000_seed0.json,
   minicraft_information.json, minicraft_supervised_ceiling.json.
+- 2026-12-06 - Two-hot reward/value heads (pre-registered, item F) FAILED on
+  seed 2: training regressed (-68 -> -288), eval planner w=0 regressed (-62 ->
+  -343, paired -281, lower -362). Value loss 4x higher (82 vs 20). The
+  categorical head is harder to optimize at this model scale / data volume.
+  Decision: keep two_hot_bins=0 default. JSON: results/two_hot_seed2.json.

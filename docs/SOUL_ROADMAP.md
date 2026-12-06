@@ -311,6 +311,35 @@ variant on this task.
 
 ---
 
+## Result: two-hot reward/value heads FAILED (seed 2)
+
+Training: 100 episodes, paired shared-weights setup (base=0 bins, variant=255 bins), seed 2.
+
+| metric | base (scalar) | variant (255 bins) | diff (var - base) |
+|---|---:|---:|---:|
+| train last-20 mean | -68.4 | -288.3 | **-219.9** (regression) |
+| eval (planner w=0) mean | -62.5 | -343.1 | **-280.6** (lower -361.8) |
+| eval (planner-free) mean | -36.3 | -334.9 | **-298.6** (lower -379.3) |
+
+Gates:
+- Primary (eval planner w=0 lower > 0): **FAIL** (lower -361.8)
+- Reward R2 improvement: not measured (training already regressed)
+- No train regression: **FAIL** (variant -288 vs base -68)
+
+The two-hot heads **degraded** training significantly. The variant's value loss is
+4× higher (81.9 vs 20.3), suggesting the categorical value head is harder to
+optimise with the current architecture / data scale. The scalar Huber loss on
+normalised rewards trains faster and produces a better critic for this
+small-model regime.
+
+**Decision**: Do not adopt two-hot heads. Keep `two_hot_bins=0` as default.
+Further experiments on this item (different bin count, larger model, more
+updates) would need a new pre-registration.
+
+JSON: `results/two_hot_seed2.json`.
+
+---
+
 ## Tier 1 / 2 (after the floor question)
 
 Each of these gets its own pre-registered block and a doc section before any
