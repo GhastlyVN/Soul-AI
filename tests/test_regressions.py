@@ -517,6 +517,24 @@ class SoulRegressionTests(unittest.TestCase):
         np.testing.assert_allclose(
             stored['values'], soul._encode_observation({'x': 2.0})['values'], rtol=1e-6)
 
+    def test_brain_remember_records_each_experience_once(self):
+        # `remember` goi `store_event` (ghi bo nho) roi `observe`. Truoc
+        # day `observe` ghi bo nho lan nua, nen mot trai nghiem bi dem hai
+        # lan: archive/important tang 2 va `count` cua ky nang thanh 2.
+        soul = self._tiny_soul()
+        obs = {'x': 0.5}
+        action = np.array([0.25], dtype=np.float32)
+        arch = len(soul.memory_manager.archive.events)
+        imp = len(soul.memory_manager.important.items)
+        work = len(soul.memory_manager.working.events)
+        soul.brain.remember(obs, action, 1.0, True)
+        self.assertEqual(len(soul.memory_manager.archive.events) - arch, 1)
+        self.assertEqual(len(soul.memory_manager.important.items) - imp, 1)
+        self.assertEqual(len(soul.memory_manager.working.events) - work, 1)
+        counts = {s['name']: int(s.get('count', 1))
+                  for s in soul.memory_manager.skills.skills}
+        self.assertEqual(counts.get('success_pattern'), 1)
+
     def test_skill_blend_weight_scales_with_recalled_confidence(self):
         soul = self._tiny_soul()
         action = np.array([1.0], dtype=np.float32)

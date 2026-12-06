@@ -124,7 +124,8 @@ class SoulBrain:
         """Ghi nhớ trải nghiệm mới để học ngay khi nó xuất hiện."""
         event = self.tag_event(observation, action, reward, done, goal)
         self.store_event(event, important=(abs(float(reward)) > 0.05 or bool(done)))
-        self.soul.observe(observation, action, reward, done, goal)
+        self.soul.observe(observation, action, reward, done, goal,
+                          record_memory=False)
 
     def learn(self, force: bool = False, real_time: bool = False,
               online_steps: int = 1) -> Optional[Dict[str, float]]:
@@ -610,7 +611,7 @@ class Soul:
     def observe(self, observation: Any, action: np.ndarray,
                 reward: float, done: bool, goal: Optional[np.ndarray] = None,
                 *, applied_action: Optional[np.ndarray] = None,
-                record: bool = True):
+                record: bool = True, record_memory: bool = True):
         """Ghi nhận kết quả của hành động vừa thực hiện.
 
         `observation` là quan sát SAU khi đã thực hiện `action`.
@@ -621,6 +622,10 @@ class Soul:
         sau khi clip/biến đổi; nếu không truyền thì dùng `action`.
         `record=False` chỉ cập nhật trạng thái runtime, không ghi replay hay
         memory; dùng cho episode đánh giá.
+        `record_memory=False` bỏ phần ghi bộ nhớ (working/important/archive) và
+        kỹ năng nhưng vẫn ghi replay; dùng khi bộ nhớ đã được ghi ở nơi khác
+        (ví dụ `SoulBrain.remember` gọi `store_event` trước) để một trải nghiệm
+        không bị đếm hai lần.
         """
         recorded_action = np.asarray(
             action if applied_action is None else applied_action,
@@ -654,25 +659,26 @@ class Soul:
                                 g, self._planner_cont_action)
             self.ep_reward += reward
             self.ep_len += 1
-            event = {
-                'time': self.steps,
-                'action': recorded_action.copy(),
-                'reward': float(reward),
-                'done': bool(done),
-                'goal': g.copy(),
-                'context': self._skill_context(context_enc, g),
-            }
-            self.memory_manager.record_event(
-                event, important=(abs(float(reward)) > 0.05 or bool(done)))
-            self.memory_manager.refresh_skills(current_time=self.steps, decay=0.02)
-            if abs(float(reward)) > 0.05 or bool(done):
-                name = 'success_pattern' if float(reward) >= 0.0 else 'avoid_failure'
-                self.memory_manager.extract_skill(
-                    event,
-                    name=name,
-                    tags=['important', 'runtime'],
-                    confidence=min(0.99, 0.5 + abs(float(reward))),
-                )
+            if record_memory:
+                event = {
+                    'time': self.steps,
+                    'action': recorded_action.copy(),
+                    'reward': float(reward),
+                    'done': bool(done),
+                    'goal': g.copy(),
+                    'context': self._skill_context(context_enc, g),
+                }
+                self.memory_manager.record_event(
+                    event, important=(abs(float(reward)) > 0.05 or bool(done)))
+                self.memory_manager.refresh_skills(current_time=self.steps, decay=0.02)
+                if abs(float(reward)) > 0.05 or bool(done):
+                    name = 'success_pattern' if float(reward) >= 0.0 else 'avoid_failure'
+                    self.memory_manager.extract_skill(
+                        event,
+                        name=name,
+                        tags=['important', 'runtime'],
+                        confidence=min(0.99, 0.5 + abs(float(reward))),
+                    )
         self.steps += 1
 
         if done:
