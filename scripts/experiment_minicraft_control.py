@@ -2,10 +2,15 @@
 
 Pipeline: collect T_wood expert trajectories on train seeds, fit the Soul
 encoder/RSSM and clone the expert into the discrete policy head, then let the
-policy alone drive MiniCraft on fresh dev seeds. The expert is privileged
-(full map); the policy sees only the 7x7 observation, so this measures how much
-of the expert behaviour survives the information loss. It is imitation, not
+policy alone drive MiniCraft on fresh dev seeds. Optional DAgger rounds relabel
+the states the current policy visits with the privileged expert, which targets
+the covariate shift of pure behaviour cloning. The expert is privileged (full
+map); the policy sees only the 7x7 observation, so this measures how much of
+the expert behaviour survives the information loss. It is imitation, not
 autonomous RL, and it is not a skill-promotion result.
+
+The eval block must be passed explicitly with `--eval-seed-start`; there is no
+default so a block cannot be silently reused after it has been seen.
 
 Pre-registered gate (before the run):
   primary   success rate, brain vs seeded random, paired bootstrap lower > 0
@@ -103,6 +108,62 @@ def collect_expert(soul: Soul, seeds, max_ticks=300) -> list[dict]:
             "rows": rows,
         })
     return trajectories
+
+
+def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
+                   max_steps=120) -> dict:
+    """Roll the current policy and label every visited state with the expert.
+
+    Replay convention kept from ``collect_expert``: ``rows[t]["obs"]`` is
+    ``O_{t+1}`` and ``rows[t]["action"]`` is the expert action at ``O_t``.
+    The trainer's one-step shift then pairs ``h(O_{t+1})`` with the expert
+    action at ``O_{t+1}``, which is ``rows[t + 1]["action"]``.
+    """
+    expert = MiniCraftExpert(TASK)
+    safety = MiniCraftSafetyController()
+    trajectories = []
+    action_counts = [0] * ACTIONS
+    for seed in seeds:
+        env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
+        obs = env.observe()
+        soul.reset_state()
+        soul.set_goal(np.zeros(soul.cfg.model.goal_dim, np.float32))
+        rows = []
+        success = False
+        steps = 0
+        while not env.done and steps < max_steps:
+            label = int(safety.filter(
+                obs, expert.expert_action(obs, env)).applied_action)
+            action = int(np.argmax(soul.act(obs, deterministic=True)))
+            decision = safety.filter(obs, action)
+            applied = int(decision.applied_action)
+            next_obs, reward, done, info = env.step(applied)
+            steps += 1
+            action_counts[label] += 1
+            soul.enc.encode(next_obs)
+            truncated = steps >= max_steps
+            rows.append({
+                "obs": next_obs,
+                "action": label,
+                "reward": float(reward),
+                "done": bool(done or truncated),
+                "blocked": bool(decision.blocked),
+            })
+            onehot = np.eye(ACTIONS, dtype=np.float32)[applied]
+            soul.observe(next_obs, onehot, float(reward),
+                         bool(done or truncated), record=False)
+            obs = next_obs
+            success = bool(info["task_success"][TASK])
+            if success:
+                rows[-1]["done"] = True
+                break
+        trajectories.append({
+            "seed": int(seed),
+            "success": success,
+            "steps": len(rows),
+            "rows": rows,
+        })
+    return {"trajectories": trajectories, "action_counts": action_counts}
 
 
 def episodes_from_trajectories(soul: Soul, trajectories) -> tuple[int, int]:
@@ -233,9 +294,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--train-seed-start", type=int, default=0)
     ap.add_argument("--train-seed-count", type=int, default=240)
-    ap.add_argument("--eval-seed-start", type=int, default=1100)
+    ap.add_argument("--eval-seed-start", type=int, required=True,
+                    help="fresh, pre-registered dev block start (1000..1999)")
     ap.add_argument("--eval-seed-count", type=int, default=20)
     ap.add_argument("--updates", type=int, default=3000)
+    ap.add_argument("--dagger-rounds", type=int, default=0)
+    ap.add_argument("--dagger-episodes", type=int, default=150)
+    ap.add_argument("--dagger-max-steps", type=int, default=120)
+    ap.add_argument("--dagger-seed-start", type=int, default=400)
+    ap.add_argument("--dagger-updates", type=int, default=1500)
     ap.add_argument("--max-ticks", type=int, default=300)
     ap.add_argument("--seq-len", type=int, default=6)
     ap.add_argument("--hidden-dim", type=int, default=64)
@@ -255,6 +322,18 @@ def main():
         ap.error("eval count must be at least 2 for a paired bootstrap")
     if args.seq_len < 1:
         ap.error("seq-len must be positive")
+    if args.dagger_rounds < 0:
+        ap.error("dagger-rounds must be non-negative")
+    if args.dagger_rounds and args.dagger_episodes < 1:
+        ap.error("dagger-episodes must be positive when dagger is on")
+    if args.dagger_rounds and args.dagger_updates < 1:
+        ap.error("dagger-updates must be positive when dagger is on")
+    if args.dagger_rounds and args.dagger_max_steps < 1:
+        ap.error("dagger-max-steps must be positive when dagger is on")
+    dagger_last = (args.dagger_seed_start + args.dagger_rounds
+                   * args.dagger_episodes - 1)
+    if args.dagger_rounds and not 0 <= dagger_last <= 999:
+        ap.error("dagger seeds must stay in 0..999")
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -287,6 +366,37 @@ def main():
     print(f"[replay] {added} episodes (skipped {skipped})", flush=True)
 
     trained = train(soul, args.updates)
+
+    dagger_rounds = []
+    dagger_action_counts = [0] * ACTIONS
+    for round_index in range(args.dagger_rounds):
+        start = args.dagger_seed_start + round_index * args.dagger_episodes
+        seeds = range(start, start + args.dagger_episodes)
+        rolled = collect_dagger(soul, seeds, max_ticks=args.max_ticks,
+                                max_steps=args.dagger_max_steps)
+        added, skipped = episodes_from_trajectories(
+            soul, rolled["trajectories"])
+        for action, count in enumerate(rolled["action_counts"]):
+            dagger_action_counts[action] += int(count)
+        round_train = train(soul, args.dagger_updates)
+        row = {
+            "round": round_index + 1,
+            "seeds": [int(seeds[0]), int(seeds[-1])],
+            "episodes": len(rolled["trajectories"]),
+            "transitions": sum(len(t["rows"])
+                               for t in rolled["trajectories"]),
+            "policy_success": float(np.mean(
+                [t["success"] for t in rolled["trajectories"]])),
+            "episodes_added": added,
+            "episodes_skipped": skipped,
+            "policy_action_counts": [int(c) for c in
+                                     rolled["action_counts"]],
+            "training": round_train,
+        }
+        dagger_rounds.append(row)
+        print(f"[dagger] round {round_index + 1}: {row['transitions']} "
+              f"labelled transitions, added {added} (skipped {skipped}), "
+              f"bc {round_train['bc_last20_mean']:.3f}", flush=True)
 
     expert = MiniCraftExpert(TASK)
     arms = {"random": [], "expert": [], "brain": []}
@@ -329,6 +439,13 @@ def main():
             "eval_policy": "all arms stop at first success",
             "bootstrap": "rng=7, 2000 draws, sorted lower index 49",
             "primary_gate": "brain_vs_random success lower > 0",
+            "key_secondary": "dagger brain vs BC-only brain on the same block, "
+                             "success lower > 0 (paired offline from both JSONs)",
+            "dagger_rounds": args.dagger_rounds,
+            "dagger_episodes": args.dagger_episodes,
+            "dagger_max_steps": args.dagger_max_steps,
+            "dagger_seed_start": args.dagger_seed_start,
+            "dagger_updates": args.dagger_updates,
         },
         "collection": {
             "episodes": len(trajectories),
@@ -338,6 +455,10 @@ def main():
             "episodes_skipped": skipped,
         },
         "training": trained,
+        "dagger": {
+            "rounds": dagger_rounds,
+            "expert_label_action_counts": dagger_action_counts,
+        },
         "comparisons": {
             "brain_vs_random": brain_vs_random,
             "expert_vs_random": expert_vs_random,
@@ -349,7 +470,10 @@ def main():
             "Imitation of a privileged full-map expert by a local 7x7 observer.",
             "Single training seed; dev seeds become seen after this run.",
             "Not autonomous RL and not a skill-promotion or compute claim.",
-        ],
+        ] + ([
+            "DAgger labels come from the same privileged expert; the policy "
+            "still only observes a 7x7 patch and has no map memory.",
+        ] if args.dagger_rounds else []),
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)

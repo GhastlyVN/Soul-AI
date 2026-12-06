@@ -1952,6 +1952,55 @@ class BehaviourCloningTests(unittest.TestCase):
         self.assertTrue(all(torch.equal(x, y) for x, y in zip(pa, pb)))
         self.assertTrue(any(not torch.equal(x, y) for x, y in zip(pa, pc)))
 
+    def test_dagger_labels_pre_step_state_and_steps_with_policy(self):
+        from minicraft import (MiniCraftEnv, MiniCraftExpert,
+                               MiniCraftSafetyController)
+        from scripts.experiment_minicraft_control import ACTIONS, collect_dagger
+
+        class _StubSoul:
+            class _Enc:
+                def encode(self, obs):
+                    return None
+
+            def __init__(self):
+                self.cfg = Config()
+                self.enc = self._Enc()
+
+            def reset_state(self):
+                pass
+
+            def set_goal(self, goal):
+                pass
+
+            def act(self, obs, deterministic=False):
+                self.assert_deterministic = deterministic
+                vector = np.zeros(ACTIONS, np.float32)
+                vector[0] = 1.0  # noop, so the environment stays at spawn
+                return vector
+
+            def observe(self, *args, **kwargs):
+                pass
+
+        rolled = collect_dagger(_StubSoul(), [0], max_steps=3)
+        rows = rolled["trajectories"][0]["rows"]
+        self.assertEqual(len(rows), 3)
+
+        # Replay the same noop steps and require the stored label to be the
+        # expert action for the state at which it was recorded (pre-step).
+        env = MiniCraftEnv(seed=0)
+        expert = MiniCraftExpert("T_wood")
+        safety = MiniCraftSafetyController()
+        labels = []
+        for _ in range(3):
+            obs = env.observe()
+            label = int(safety.filter(
+                obs, expert.expert_action(obs, env)).applied_action)
+            labels.append(label)
+            env.step(0)
+        self.assertEqual([row["action"] for row in rows], labels)
+        self.assertTrue(any(action != 0 for action in labels))
+        self.assertEqual(sum(rolled["action_counts"]), 3)
+
     def test_bc_learns_a_constant_discrete_action(self):
         import torch
 

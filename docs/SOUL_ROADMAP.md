@@ -196,6 +196,54 @@ unchanged. This only measures model/block variance. It **cannot** rescue the
 failed replication above; the decision (no default change, no general-control
 claim) is already fixed. Record it descriptively.
 
+Result (seed 1, block `1240-1259`): FAIL again.
+
+| measure | random | brain | paired diff | lower 95 | wins |
+|---|---:|---:|---:|---:|---:|
+| `T_wood` success | 0.05 | 0.25 | +0.20 | 0.00 | 5/20 |
+| mean reward | +0.065 | -1.03 | -1.095 | -1.69 | 5/20 |
+| wood | 1.10 | 1.25 | +0.15 | -0.90 | 5/20 |
+
+BC loss moved (2.049 -> 0.394 vs 2.061 -> 0.398 for seed 0), so the seed fix
+really changed initialisation. The lower bound is still exactly `0.00`: the
+success gain survives as a point estimate but is not statistically positive on
+a fresh block. Three blocks now: 6/20, 2/20, 5/20 brain wins against a random
+baseline that gets 0, 1, 1. Treat the policy as **weakly better than random on
+easy spawns, not as a MiniCraft controller**.
+
+### Next: DAgger on the on-policy state distribution (pre-registered)
+
+The measured defect is covariate shift, not capacity: demonstrations contain
+only states within ~1 step of a tree, so at eval the policy lands in unseen
+states and collapses to the majority action `use` (76% of expert actions are
+`use`). DAgger labels the states the policy actually visits with the privileged
+expert, which directly supplies "move" targets in no-tree-adjacent states.
+
+Protocol (register before launch):
+
+- Expert data unchanged: train seeds `0-399`, stop at first success, no
+  padding, 175 usable episodes.
+- DAgger rounds: `2`. Each round rolls the current deterministic policy on
+  train seeds `400 + 150*(round-1)` to `+149`, capped at `120` ticks per
+  episode, stops at first success, and labels every visited state with
+  `MiniCraftExpert("T_wood")` (safety-filtered). Rows keep the replay
+  convention: `rows[t].obs` is `O_{t+1}` and `rows[t].action` is the expert
+  action at `O_t`, so the trainer's one-step shift pairs `h(O_{t+1})` with
+  the expert action at `O_{t+1}`.
+- Training: 2000 updates on expert data, then after each round 1500 updates
+  on the accumulated replay. Everything else identical to the BC-only run
+  (`seed=0`, `hidden=64`, `latent=16`, `seq_len=6`, `bc_weight=1.0`,
+  `w_policy=w_value=0`).
+- Eval block: **`1260-1279` (fresh)**. The BC-only arm is re-run on the same
+  block with the same seed so the DAgger-vs-BC comparison is paired per seed.
+- Primary gate: DAgger brain vs seeded random `T_wood` success paired lower
+  `> 0` (same bootstrap recipe).
+- Key secondary (the actual question): DAgger brain vs BC-only brain on the
+  same seeds, success paired lower `> 0`. If the primary passes but this does
+  not, DAgger added nothing over the BC baseline and the report says so.
+- Honest limits: single training seed, two rounds, no exploration reward, no
+  map memory. A pass is evidence about this benchmark, not general control.
+
 ---
 
 ## Tier 1 / 2 (after the floor question)

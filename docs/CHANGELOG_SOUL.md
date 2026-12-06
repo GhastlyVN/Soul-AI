@@ -312,3 +312,10 @@ ollout and 	rain in
   did not change the model; `build_cfg(seed=...)` now wires it and a test
   covers different initial weights. A corrected seed-1 run on 1240-1259 is
   exploratory only. No default change; `bc_weight` stays 0.0.
+- 2026-12-06 - Corrected seed-1 MiniCraft run (block 1240-1259) also FAILED:
+  success 0.05 -> 0.25 (paired +0.20, bootstrap lower 0.00, 5/20),
+  reward -1.095 (lower -1.69), wood +0.15 (lower -0.90). Across three fresh
+  blocks the brain's success is 6/20, 2/20, 5/20 vs random 0/20, 1/20, 1/20:
+  a weak easy-spawn gain, not a MiniCraft controller. Recorded honestly; no
+  default change. Next pre-registered step is DAgger on the on-policy states
+  (eval 1260-1279, paired against the BC-only arm).
