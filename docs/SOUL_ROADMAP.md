@@ -156,6 +156,21 @@ Decision: keep `bc_weight=0.0` as the library default. The opt-in path and
 the measurement are kept; no default policy behaviour changed. A survival or
 exploration follow-up needs its own pre-registration.
 
+Post-hoc mechanism check (seen seeds `1200-1219`, no new claim): a local
+retrain of the same protocol (`seed=0`) produced 4/20 instead of 6/20, and the
+policy's action stream is one directional move followed by ~99% `use`. A
+constant-`use` baseline gets 1/20. So the gain is not a spatial navigator: it
+succeeds when the first move happens to put a tree in front, and otherwise
+spams a no-op interaction. This is consistent with the reward regression and
+with the local 7x7 view not containing the target on harder spawns.
+
+### Replication (pre-registered before launch)
+
+- Same script and hyperparameters, training seed `1`, fresh eval block
+  `1220-1239`. Same primary gate (success, brain vs random, lower `> 0`).
+- This is a reproducibility check of the single-seed result, not a new method
+  and not a confirm block for a default change. Record it either way.
+
 ---
 
 ## Tier 1 / 2 (after the floor question)
