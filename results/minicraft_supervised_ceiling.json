@@ -1,0 +1,408 @@
+{
+  "kind": "minicraft_supervised_ceiling",
+  "task": "T_wood",
+  "status": "DIAGNOSTIC_ONLY",
+  "protocol": {
+    "data": "expert demos (0-399) + expert-labelled random walk (400-799, cap 40)",
+    "model": "MLP 128 ReLU, 1500 Adam steps",
+    "eval_seeds": [
+      1280,
+      1281,
+      1282,
+      1283,
+      1284,
+      1285,
+      1286,
+      1287,
+      1288,
+      1289,
+      1290,
+      1291,
+      1292,
+      1293,
+      1294,
+      1295,
+      1296,
+      1297,
+      1298,
+      1299
+    ],
+    "control": "policy argmax, no planner, safety filter on all arms",
+    "bootstrap": "rng=7, 2000 draws, sorted lower index 49"
+  },
+  "data": {
+    "train_states": 18283,
+    "label_counts": [
+      220,
+      5326,
+      2445,
+      2969,
+      2761,
+      4562,
+      0,
+      0,
+      0
+    ]
+  },
+  "train": {
+    "final_loss": 1.1422038078308105
+  },
+  "accuracy": {
+    "expert_states": 0.7125567322239031,
+    "walk_states": 0.3495094139485548,
+    "majority_baseline": 0.2913088661598206
+  },
+  "comparisons": {
+    "mlp_vs_random": {
+      "name": "mlp_vs_random",
+      "success": {
+        "base_mean": 0.0,
+        "variant_mean": 0.15,
+        "paired_mean_diff": 0.15,
+        "bootstrap_lower_95": 0.0,
+        "wins": 3,
+        "n": 20
+      },
+      "reward": {
+        "base_mean": 0.3449999999999999,
+        "variant_mean": -1.1649999999999998,
+        "paired_mean_diff": -1.5099999999999998,
+        "bootstrap_lower_95": -2.4199999999999995,
+        "wins": 6,
+        "n": 20
+      },
+      "wood": {
+        "base_mean": 0.75,
+        "variant_mean": 0.75,
+        "paired_mean_diff": 0.0,
+        "bootstrap_lower_95": -0.7,
+        "wins": 3,
+        "n": 20
+      },
+      "base": [
+        {
+          "seed": 1280,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 36,
+          "death": true
+        },
+        {
+          "seed": 1281,
+          "success": false,
+          "reward": -0.9999999999999999,
+          "wood": 1,
+          "steps": 268,
+          "death": true
+        },
+        {
+          "seed": 1282,
+          "success": false,
+          "reward": 1.899999999999999,
+          "wood": 0,
+          "steps": 119,
+          "death": true
+        },
+        {
+          "seed": 1283,
+          "success": false,
+          "reward": 2.220446049250313e-16,
+          "wood": 1,
+          "steps": 78,
+          "death": true
+        },
+        {
+          "seed": 1284,
+          "success": false,
+          "reward": -0.20000000000000007,
+          "wood": 2,
+          "steps": 52,
+          "death": true
+        },
+        {
+          "seed": 1285,
+          "success": false,
+          "reward": 2.220446049250313e-16,
+          "wood": 1,
+          "steps": 207,
+          "death": true
+        },
+        {
+          "seed": 1286,
+          "success": false,
+          "reward": 4.0,
+          "wood": 1,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1287,
+          "success": false,
+          "reward": 2.220446049250313e-16,
+          "wood": 1,
+          "steps": 230,
+          "death": true
+        },
+        {
+          "seed": 1288,
+          "success": false,
+          "reward": 0.9999999999999993,
+          "wood": 0,
+          "steps": 238,
+          "death": true
+        },
+        {
+          "seed": 1289,
+          "success": false,
+          "reward": -0.19999999999999984,
+          "wood": 0,
+          "steps": 105,
+          "death": true
+        },
+        {
+          "seed": 1290,
+          "success": false,
+          "reward": -2.2,
+          "wood": 0,
+          "steps": 61,
+          "death": true
+        },
+        {
+          "seed": 1291,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 65,
+          "death": true
+        },
+        {
+          "seed": 1292,
+          "success": false,
+          "reward": 3.0,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1293,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 150,
+          "death": true
+        },
+        {
+          "seed": 1294,
+          "success": false,
+          "reward": -2.220446049250313e-16,
+          "wood": 1,
+          "steps": 298,
+          "death": true
+        },
+        {
+          "seed": 1295,
+          "success": false,
+          "reward": 1.4999999999999996,
+          "wood": 1,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1296,
+          "success": false,
+          "reward": 2.220446049250313e-16,
+          "wood": 2,
+          "steps": 163,
+          "death": true
+        },
+        {
+          "seed": 1297,
+          "success": false,
+          "reward": 3.6999999999999997,
+          "wood": 2,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1298,
+          "success": false,
+          "reward": -0.19999999999999996,
+          "wood": 1,
+          "steps": 84,
+          "death": true
+        },
+        {
+          "seed": 1299,
+          "success": false,
+          "reward": 1.899999999999999,
+          "wood": 1,
+          "steps": 215,
+          "death": true
+        }
+      ],
+      "variant": [
+        {
+          "seed": 1280,
+          "success": false,
+          "reward": -2.0,
+          "wood": 0,
+          "steps": 39,
+          "death": true
+        },
+        {
+          "seed": 1281,
+          "success": false,
+          "reward": -0.5,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1282,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 50,
+          "death": true
+        },
+        {
+          "seed": 1283,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 158,
+          "death": true
+        },
+        {
+          "seed": 1284,
+          "success": false,
+          "reward": -0.5,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1285,
+          "success": false,
+          "reward": -2.0,
+          "wood": 0,
+          "steps": 139,
+          "death": true
+        },
+        {
+          "seed": 1286,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 163,
+          "death": true
+        },
+        {
+          "seed": 1287,
+          "success": false,
+          "reward": -2.0,
+          "wood": 0,
+          "steps": 191,
+          "death": true
+        },
+        {
+          "seed": 1288,
+          "success": true,
+          "reward": 1.0,
+          "wood": 5,
+          "steps": 7,
+          "death": false
+        },
+        {
+          "seed": 1289,
+          "success": false,
+          "reward": -0.9,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1290,
+          "success": false,
+          "reward": -2.0,
+          "wood": 0,
+          "steps": 291,
+          "death": true
+        },
+        {
+          "seed": 1291,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 72,
+          "death": true
+        },
+        {
+          "seed": 1292,
+          "success": false,
+          "reward": -0.5,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1293,
+          "success": false,
+          "reward": -0.5,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1294,
+          "success": false,
+          "reward": -2.1,
+          "wood": 0,
+          "steps": 32,
+          "death": true
+        },
+        {
+          "seed": 1295,
+          "success": true,
+          "reward": 1.0,
+          "wood": 5,
+          "steps": 8,
+          "death": false
+        },
+        {
+          "seed": 1296,
+          "success": true,
+          "reward": 1.0,
+          "wood": 5,
+          "steps": 10,
+          "death": false
+        },
+        {
+          "seed": 1297,
+          "success": false,
+          "reward": -0.5,
+          "wood": 0,
+          "steps": 300,
+          "death": false
+        },
+        {
+          "seed": 1298,
+          "success": false,
+          "reward": -2.0,
+          "wood": 0,
+          "steps": 37,
+          "death": true
+        },
+        {
+          "seed": 1299,
+          "success": false,
+          "reward": -2.4,
+          "wood": 0,
+          "steps": 85,
+          "death": true
+        }
+      ]
+    }
+  }
+}

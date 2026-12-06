@@ -246,6 +246,69 @@ Protocol (register before launch):
 - Honest limits: single training seed, two rounds, no exploration reward, no
   map memory. A pass is evidence about this benchmark, not general control.
 
+### Result: DAgger FAILED and hurt the cloned policy
+
+Training: 2000 updates on 175 expert episodes, then 2 rounds of 150 policy
+rollouts on train seeds 400-699 (~12.5k labelled transitions each), 1500
+updates after each round.
+
+| block `1260-1279` | random | BC-only (5000 upd) | DAgger |
+|---|---:|---:|---:|
+| `T_wood` success | 0.00 | **0.20** | 0.05 |
+| mean reward | -0.44 | -0.91 | -1.47 |
+| wood | 0.70 | 1.00 | 0.25 |
+| success lower vs random | - | **+0.05** | 0.00 |
+
+Paired DAgger vs BC-only on the same 20 seeds: success `-0.15` (lower `-0.35`,
+1/20), reward `-0.56` (lower `-1.215`), wood `-0.75` (lower `-1.75`). The key
+secondary pre-registered as "does DAgger add anything" answers **no, it
+subtracts**. The cause is visible in the label counts: the rollouts wander, so
+the expert labels are 25,395 transitions of which only 2,171 (8.5%) are `use`,
+versus 76% `use` in the demonstrations. The policy learns to walk and stops
+harvesting. No default change.
+
+### Diagnostic: the 7x7 view contains the tree almost always
+
+`scripts/diagnose_minicraft_information.py` labels expert and random-walk
+states with the privileged expert and groups them by observable content:
+
+| distribution | states | tree visible in 7x7 | expert moves when tree hidden |
+|---|---:|---:|---:|
+| expert demos | 2,627 | 99.3% | 19/19 |
+| random walk | 33,772 | 99.2% | 252/282 |
+
+So visibility is not the bottleneck: a tree is in the local patch in ~99% of
+visited states, including states reached by a random walk. The hidden-tree
+case is rare and the expert moves there.
+
+### Diagnostic: a direct supervised policy hits the same ceiling
+
+`scripts/diagnose_minicraft_supervised.py` trains a plain MLP (patch + facing +
+wood/food/health -> 9 actions) on the demonstration states plus expert-labelled
+random-walk states, then deploys the argmax policy with the same safety filter.
+
+- Held-out expert states (seeds 900-999): accuracy **0.713** (majority 0.291).
+- Held-out random-walk states: accuracy **0.350**, barely above majority.
+- Fresh block `1280-1299` (now seen): **3/20** success, lower vs random `0.00`;
+  reward -1.165.
+
+This is the same 15-30% band as Soul's BC runs (6/20, 2/20, 5/20, 4/20 across
+four blocks). Caveat: the MLP is a diagnostic, not a tuned model (1500 Adam
+steps, no class weighting, hand-built features), so this is evidence, not a
+hard information-theoretic ceiling. But it removes "Soul's RSSM/trainer is
+broken" as the first explanation: a much simpler learner lands in the same
+place. The 5-9 step demonstration policy is a local harvest reflex; it does
+not contain navigation, survival, or recovery behaviour, and cloning it cannot
+create them.
+
+### Decision for the MiniCraft line
+
+Close the imitation line. Keep `bc_weight=0.0` as the default and keep the
+scripts as reproducible negative evidence. Further MiniCraft work must change
+the objective (reward-driven RL / exploration) or the observation contract
+(map memory), and it needs a new pre-registration. Do not run another cloning
+variant on this task.
+
 ---
 
 ## Tier 1 / 2 (after the floor question)

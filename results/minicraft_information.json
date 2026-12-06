@@ -1,0 +1,72 @@
+{
+  "kind": "minicraft_information_ceiling",
+  "task": "T_wood",
+  "seed_start": 0,
+  "seed_count": 400,
+  "max_steps": 120,
+  "distributions": {
+    "expert": {
+      "states": 2627,
+      "episodes": 400,
+      "action_counts": {
+        "1": 163,
+        "2": 129,
+        "3": 162,
+        "4": 173,
+        "5": 2000
+      },
+      "visible_tree_fraction": 0.9927674153026266,
+      "hidden_tree_states": 19,
+      "hidden_tree_expert_moves": 19,
+      "hidden_tree_move_fraction": 1.0,
+      "hidden_tree_distance_median": 5.0,
+      "hidden_tree_distance_max": 7,
+      "ceiling": [
+        {
+          "inputs": "patch",
+          "group_count": 793,
+          "majority_accuracy": 0.9109250095165589,
+          "singleton_groups": 392
+        },
+        {
+          "inputs": "patch+facing+wood",
+          "group_count": 2627,
+          "majority_accuracy": 1.0,
+          "singleton_groups": 2627
+        }
+      ]
+    },
+    "random": {
+      "states": 33772,
+      "episodes": 400,
+      "action_counts": {
+        "0": 645,
+        "1": 11815,
+        "2": 4137,
+        "3": 5734,
+        "4": 5562,
+        "5": 5879
+      },
+      "visible_tree_fraction": 0.9916498874807533,
+      "hidden_tree_states": 282,
+      "hidden_tree_expert_moves": 252,
+      "hidden_tree_move_fraction": 0.8936170212765957,
+      "hidden_tree_distance_median": 5.0,
+      "hidden_tree_distance_max": 8,
+      "ceiling": [
+        {
+          "inputs": "patch",
+          "group_count": 5141,
+          "majority_accuracy": 0.8828023214497217,
+          "singleton_groups": 767
+        },
+        {
+          "inputs": "patch+facing+wood",
+          "group_count": 10800,
+          "majority_accuracy": 0.9896067748430653,
+          "singleton_groups": 3569
+        }
+      ]
+    }
+  }
+}

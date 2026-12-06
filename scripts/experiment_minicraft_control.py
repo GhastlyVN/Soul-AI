@@ -122,7 +122,7 @@ def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
     expert = MiniCraftExpert(TASK)
     safety = MiniCraftSafetyController()
     trajectories = []
-    action_counts = [0] * ACTIONS
+    label_counts = [0] * ACTIONS
     for seed in seeds:
         env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
         obs = env.observe()
@@ -139,7 +139,7 @@ def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
             applied = int(decision.applied_action)
             next_obs, reward, done, info = env.step(applied)
             steps += 1
-            action_counts[label] += 1
+            label_counts[label] += 1
             soul.enc.encode(next_obs)
             truncated = steps >= max_steps
             rows.append({
@@ -163,7 +163,7 @@ def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
             "steps": len(rows),
             "rows": rows,
         })
-    return {"trajectories": trajectories, "action_counts": action_counts}
+    return {"trajectories": trajectories, "label_counts": label_counts}
 
 
 def episodes_from_trajectories(soul: Soul, trajectories) -> tuple[int, int]:
@@ -357,6 +357,7 @@ def main():
 
     soul.enc.freeze_schema()
     added, skipped = episodes_from_trajectories(soul, trajectories)
+    expert_added, expert_skipped = added, skipped
     if not added:
         raise RuntimeError("no collected episode is long enough for a window")
     if added < cfg.train.batch_size:
@@ -376,7 +377,7 @@ def main():
                                 max_steps=args.dagger_max_steps)
         added, skipped = episodes_from_trajectories(
             soul, rolled["trajectories"])
-        for action, count in enumerate(rolled["action_counts"]):
+        for action, count in enumerate(rolled["label_counts"]):
             dagger_action_counts[action] += int(count)
         round_train = train(soul, args.dagger_updates)
         row = {
@@ -389,8 +390,8 @@ def main():
                 [t["success"] for t in rolled["trajectories"]])),
             "episodes_added": added,
             "episodes_skipped": skipped,
-            "policy_action_counts": [int(c) for c in
-                                     rolled["action_counts"]],
+            "expert_label_counts": [int(c) for c in
+                                    rolled["label_counts"]],
             "training": round_train,
         }
         dagger_rounds.append(row)
@@ -451,8 +452,8 @@ def main():
             "episodes": len(trajectories),
             "transitions": collected,
             "expert_train_success": expert_train_success,
-            "episodes_added": added,
-            "episodes_skipped": skipped,
+            "episodes_added": expert_added,
+            "episodes_skipped": expert_skipped,
         },
         "training": trained,
         "dagger": {

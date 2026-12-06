@@ -1999,7 +1999,7 @@ class BehaviourCloningTests(unittest.TestCase):
             env.step(0)
         self.assertEqual([row["action"] for row in rows], labels)
         self.assertTrue(any(action != 0 for action in labels))
-        self.assertEqual(sum(rolled["action_counts"]), 3)
+        self.assertEqual(sum(rolled["label_counts"]), 3)
 
     def test_bc_learns_a_constant_discrete_action(self):
         import torch

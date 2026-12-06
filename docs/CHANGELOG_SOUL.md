@@ -319,3 +319,16 @@ ollout and 	rain in
   a weak easy-spawn gain, not a MiniCraft controller. Recorded honestly; no
   default change. Next pre-registered step is DAgger on the on-policy states
   (eval 1260-1279, paired against the BC-only arm).
+- 2026-12-06 - MiniCraft DAgger (pre-registered, block 1260-1279) FAILED and
+  hurt the cloned policy: success 0.00 -> 0.05 (lower 0.00) vs BC-only 0.20
+  (lower +0.05) on the same seeds; paired DAgger-vs-BC success -0.15 (lower
+  -0.35), reward -0.56, wood -0.75. Rollout labels were 8.5% `use` vs 76% in
+  demos, so the policy learned to wander. Two diagnostics: (a) a tree is in
+  the 7x7 patch in 99.2% of visited states, so visibility is not the
+  bottleneck; (b) a direct patch->action MLP with broad data gets 3/20 on
+  fresh 1280-1299 (71% expert-state accuracy but 35% off-distribution). The
+  imitation ceiling is real; Soul's encoder is not the first suspect. Decision:
+  close the MiniCraft imitation line, keep bc_weight=0.0, require a new
+  pre-registration (RL/exploration or map memory) for further MiniCraft work.
+  JSONs: results/minicraft_dagger_seed0.json, minicraft_bc5000_seed0.json,
+  minicraft_information.json, minicraft_supervised_ceiling.json.
