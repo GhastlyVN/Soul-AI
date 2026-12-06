@@ -235,7 +235,9 @@ Protocol (register before launch):
   (`seed=0`, `hidden=64`, `latent=16`, `seq_len=6`, `bc_weight=1.0`,
   `w_policy=w_value=0`).
 - Eval block: **`1260-1279` (fresh)**. The BC-only arm is re-run on the same
-  block with the same seed so the DAgger-vs-BC comparison is paired per seed.
+  block with the same seed and the same total update budget (5000) so the
+  DAgger-vs-BC comparison is paired per seed and does not confound data with
+  compute.
 - Primary gate: DAgger brain vs seeded random `T_wood` success paired lower
   `> 0` (same bootstrap recipe).
 - Key secondary (the actual question): DAgger brain vs BC-only brain on the
