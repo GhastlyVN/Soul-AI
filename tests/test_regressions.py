@@ -451,6 +451,42 @@ class SoulRegressionTests(unittest.TestCase):
             goal=np.array([1.0, 0.0], dtype=np.float32))
         self.assertEqual(set(event['context'].keys()), {'observation', 'goal'})
 
+    def test_skill_blend_weight_scales_with_recalled_confidence(self):
+        soul = self._tiny_soul()
+        action = np.array([1.0], dtype=np.float32)
+        skill = np.array([0.0], dtype=np.float32)
+
+        soul._recalled_confidence = 1.0
+        self.assertAlmostEqual(soul._skill_blend_weight(), 0.3, places=6)
+        np.testing.assert_allclose(
+            soul._blend_skill_action(action, skill),
+            np.array([0.7], dtype=np.float32), rtol=1e-6)
+
+        soul._recalled_confidence = 0.5
+        self.assertAlmostEqual(soul._skill_blend_weight(), 0.15, places=6)
+        np.testing.assert_allclose(
+            soul._blend_skill_action(action, skill),
+            np.array([0.85], dtype=np.float32), rtol=1e-6)
+
+        soul._recalled_confidence = 0.0
+        np.testing.assert_allclose(
+            soul._blend_skill_action(action, skill),
+            np.array([1.0], dtype=np.float32), rtol=1e-6)
+
+    def test_recall_skill_action_reports_confidence_for_blending(self):
+        soul = self._tiny_soul()
+        goal = np.array([1.0, 0.0], dtype=np.float32)
+        enc = soul._encode_observation({'x': 1.0})
+        soul.memory_manager.skills.add({
+            'name': 'weak', 'confidence': 0.4,
+            'context': soul._skill_context(enc, goal),
+            'action': np.array([1.0], dtype=np.float32),
+        })
+
+        recalled = soul.recall_skill_action({'x': 1.0})
+        np.testing.assert_allclose(recalled, np.array([1.0], dtype=np.float32))
+        self.assertAlmostEqual(soul._recalled_confidence, 0.4, places=6)
+
     def test_archive_memory_can_persist_to_disk(self):
         from soul.memory import MemoryManager
 

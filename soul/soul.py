@@ -161,6 +161,10 @@ def _checked_obs_norm(value):
 class Soul:
     """Một 'linh hồn' độc lập — chỉ biết quan sát, hành động, học."""
 
+    # Trọng số tối đa mà một kỹ năng được phép nghiêng hành động liên tục.
+    # Kỹ năng càng ít tin cậy càng nghiêng ít (xem `_skill_blend_weight`).
+    _SKILL_BLEND = 0.3
+
     def __init__(self, cfg: Optional[Config] = None, checkpoint: Optional[str] = None,
                  *, trusted_checkpoint: bool = False):
         self.cfg = cfg or Config()
@@ -209,6 +213,8 @@ class Soul:
         # trạng thái đó, chứ không phải trạng thái sau khi hành động xảy ra
         # (thứ mà `observe` nhận được).
         self._action_obs_enc = None
+        # Độ tin cậy của kỹ năng được gọi lại gần nhất, dùng cho việc trộn.
+        self._recalled_confidence = 1.0
 
         if checkpoint:
             self.load(checkpoint, trusted=trusted_checkpoint)
@@ -252,12 +258,16 @@ class Soul:
         """Lấy skill phù hợp nhất với bối cảnh hiện tại để làm bias cho hành động."""
         enc = self._encode_observation(observation)
         context = self._skill_context(enc, self._goal)
+        # Mặc định tin cậy tối đa để `_blend_skill_action` giữ đúng hành vi
+        # cũ khi không có kỹ năng nào được gọi lại.
+        self._recalled_confidence = 1.0
         skills = self.memory_manager.recall_skills({'context': context})
         if not skills:
             return None
         action = skills[0].get('action')
         if action is None:
             return None
+        self._recalled_confidence = float(skills[0].get('confidence', 1.0))
         arr = np.asarray(action, dtype=np.float32).reshape(-1)
         if arr.size == 0:
             return None
@@ -266,6 +276,14 @@ class Soul:
         elif arr.size > self.cfg.model.action_dim:
             arr = arr[:self.cfg.model.action_dim]
         return arr.astype(np.float32)
+
+    def _skill_blend_weight(self) -> float:
+        # Một kỹ năng chỉ nên nghiêng hành động theo mức độ tin cậy của nó.
+        # Trước đây luôn nghiêng cố định 0.3 bất kể confidence; giờ kỹ năng ít
+        # tin cậy (hoặc đã suy giảm theo thời gian) nghiêng ít hơn, còn kỹ năng
+        # confidence tối đa vẫn giữ đúng 0.3 như cũ.
+        conf = float(getattr(self, '_recalled_confidence', 1.0))
+        return self._SKILL_BLEND * max(0.0, min(1.0, conf))
 
     def _blend_skill_action(self, action: np.ndarray,
                             skill_action: np.ndarray) -> np.ndarray:
@@ -292,8 +310,10 @@ class Soul:
             recalled = recalled[:action_dim]
 
         continuous_dim = action_dim - discrete_dim
+        weight = self._skill_blend_weight()
         blended[:continuous_dim] = (
-            0.7 * blended[:continuous_dim] + 0.3 * recalled[:continuous_dim]
+            (1.0 - weight) * blended[:continuous_dim]
+            + weight * recalled[:continuous_dim]
         )
         if discrete_dim:
             discrete = blended[continuous_dim:]
@@ -760,6 +780,7 @@ class Soul:
         self._prev_action = None
         self._planner_cont_action = None
         self._action_obs_enc = None
+        self._recalled_confidence = 1.0
         self._cur_ep = Episode()
         self._recent_actions.clear()
         self.ep_reward = 0.0
