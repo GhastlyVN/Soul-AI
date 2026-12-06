@@ -58,23 +58,64 @@ def build_cfg(seed=0):
     return cfg
 
 
-def train(seed, episodes, two_hot_bins):
-    cfg = build_cfg(seed)
-    cfg.model.two_hot_bins = int(two_hot_bins)
-    soul = Soul(cfg)
-    env = PendulumEnv()
-    rewards = []
-    losses = []
+def make_souls(seed, two_hot_bins_variant):
+    """Create base (bins=0) and variant (bins=two_hot_bins_variant) with
+    IDENTICAL shared weights (encoder, dynamics, decoder, policy, continue,
+    action_effect). Only reward_head and value_head differ.
+    """
+    # Create base first with bins=0
+    torch.manual_seed(seed)
+    cfg_base = build_cfg(seed)
+    cfg_base.model.two_hot_bins = 0
+    base = Soul(cfg_base)
+
+    # Save shared weights
+    shared_state = {}
+    for name, param in base.model.named_parameters():
+        if not (name.startswith('reward_head.') or name.startswith('value_head.')):
+            shared_state[name] = param.data.clone()
+
+    # Create variant with two_hot_bins
+    torch.manual_seed(seed)
+    cfg_var = build_cfg(seed)
+    cfg_var.model.two_hot_bins = two_hot_bins_variant
+    variant = Soul(cfg_var)
+
+    # Load shared weights into variant
+    with torch.no_grad():
+        for name, param in variant.model.named_parameters():
+            if name in shared_state:
+                param.data.copy_(shared_state[name])
+
+    return base, variant
+
+
+def train_pair(souls, episodes):
+    """Train both souls in parallel for fair RNG consumption."""
+    base, variant = souls
+    env_base = PendulumEnv()
+    env_var = PendulumEnv()
+    base_rewards = []
+    var_rewards = []
+    base_losses = []
+    var_losses = []
     for episode in range(episodes):
-        result = run_episode(soul, env, soul.rng, train=True)
-        rewards.append(float(result['total_reward']))
-        losses.append({k: float(v) for k, v in result.items()
-                       if k.startswith('loss_')})
+        # Same RNG state for both environments
+        rng_base = np.random.default_rng(base.rng.integers(2**32))
+        rng_var = np.random.default_rng(variant.rng.integers(2**32))
+        # Actually use the soul's internal rng which advances each episode
+        result_b = run_episode(base, env_base, base.rng, train=True)
+        result_v = run_episode(variant, env_var, variant.rng, train=True)
+        base_rewards.append(float(result_b['total_reward']))
+        var_rewards.append(float(result_v['total_reward']))
+        base_losses.append({k: float(v) for k, v in result_b.items()
+                            if k.startswith('loss_')})
+        var_losses.append({k: float(v) for k, v in result_v.items()
+                           if k.startswith('loss_')})
         if (episode + 1) % 10 == 0:
-            print(f'[train two_hot={two_hot_bins}] '
-                  f'{episode + 1}/{episodes} reward={rewards[-1]:.2f}',
-                  flush=True)
-    return soul, rewards, losses
+            print(f'[train base] {episode + 1}/{episodes} reward={base_rewards[-1]:.2f}', flush=True)
+            print(f'[train var ] {episode + 1}/{episodes} reward={var_rewards[-1]:.2f}', flush=True)
+    return base_rewards, var_rewards, base_losses, var_losses
 
 
 def evaluate(soul, seeds, steps=200, deterministic=False):
@@ -135,6 +176,7 @@ def main():
     ap.add_argument('--train-episodes', type=int, default=100)
     ap.add_argument('--eval-episodes', type=int, default=20)
     ap.add_argument('--eval-seed-offset', type=int, default=11000)
+    ap.add_argument('--two-hot-bins', type=int, default=255)
     ap.add_argument('--checkpoint-dir', type=str, default='')
     ap.add_argument('--out', type=str, default='')
     args = ap.parse_args()
@@ -142,11 +184,18 @@ def main():
     t0 = time.time()
     seeds = [args.eval_seed_offset + i for i in range(args.eval_episodes)]
 
-    base, base_train, base_losses = train(args.train_seed, args.train_episodes, 0)
+    print(f'[setup] Creating paired models with seed={args.train_seed}, variant bins={args.two_hot_bins}', flush=True)
+    base, variant = make_souls(args.train_seed, args.two_hot_bins)
+
+    print('[train] Starting paired training...', flush=True)
+    base_train, variant_train, base_losses, variant_losses = train_pair(
+        (base, variant), args.train_episodes)
+
+    print('[eval] Evaluating base...', flush=True)
     base_0 = evaluate(base, seeds)
     base_policy = evaluate(base, seeds, deterministic=True)
 
-    variant, variant_train, variant_losses = train(args.train_seed, args.train_episodes, 255)
+    print('[eval] Evaluating variant...', flush=True)
     variant_0 = evaluate(variant, seeds)
     variant_policy = evaluate(variant, seeds, deterministic=True)
 
@@ -155,7 +204,7 @@ def main():
         out_dir = Path(args.checkpoint_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         base_checkpoint = str(out_dir / f'two_hot_train{args.train_seed}_bins0.pt')
-        variant_checkpoint = str(out_dir / f'two_hot_train{args.train_seed}_bins255.pt')
+        variant_checkpoint = str(out_dir / f'two_hot_train{args.train_seed}_bins{args.two_hot_bins}.pt')
         base.save(base_checkpoint)
         variant.save(variant_checkpoint)
         print(f'[saved] {base_checkpoint} {variant_checkpoint}', flush=True)
@@ -163,6 +212,7 @@ def main():
     payload = {
         'train_seed': args.train_seed,
         'torch_seed': args.train_seed,
+        'two_hot_bins_variant': args.two_hot_bins,
         'checkpoints': {'base': base_checkpoint,
                         'variant': variant_checkpoint},
         'train_episodes': args.train_episodes,
