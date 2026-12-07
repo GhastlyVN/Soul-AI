@@ -121,7 +121,16 @@ def _group(rows: List[Dict[str, str]], action_dim: int, goal_dim: int,
     for row in rows:
         ep_id = row.get('ep')
         # Doi so thu tu episode, HOAC gap dong → bat dau episode moi.
-        if prev_ep is not None and ep_id is not None and ep_id != prev_ep:
+        prev_done = cur['done'][-1] if cur['done'] else 0
+        # New episode when the episode id changes OR the previous row ended
+        # an episode (done=1). Splitting on `ep` alone silently merged
+        # done-delimited files (and .npz without an `ep` array) into ONE
+        # episode, so replay learned across episode boundaries as if the
+        # two segments were continuous.
+        if cur['obs'] and (
+            prev_done
+            or (prev_ep is not None and ep_id is not None and ep_id != prev_ep)
+        ):
             episodes.append(cur)
             cur = {'obs': [], 'act': [], 'rew': [], 'done': []}
         prev_ep = ep_id
@@ -308,7 +317,8 @@ def to_episodes(soul, eps: List[Dict[str, Any]], goal_dim: int,
                 stats: Dict[str, Dict[str, float]] = None) -> List[Episode]:
     """Bien cac episode thanh `Episode` da vector hoa san.
 
-    `stats` = thong ke chuan hoa. Neu None, tu tinh tu chinh tap nay.
+    `stats` = thong ke chuan hoa; None nghia la KHONG chuan hoa (goi
+    `norm_stats` truoc neu muon chuan hoa).
     """
     out = []
     g = np.zeros(goal_dim, np.float32)

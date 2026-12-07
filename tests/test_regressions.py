@@ -330,6 +330,247 @@ class SoulRegressionTests(unittest.TestCase):
         self.assertGreater(len(mgr.skills.best()), 0)
         self.assertGreater(len(mgr.recall_skills({'goal': 'forward'})), 0)
 
+
+    def test_recall_skills_filters_dissimilar_context(self):
+        # Skill co boi canh lan can phai duoc nho; skill co boi canh khac xa
+        # phai bi loai -- thay cho viec doi hoi boi canh trung khit tuyet doi.
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 'approach', 'confidence': 0.9,
+            'context': {'goal': 'forward', 'distance': 10.0},
+        })
+        mgr.skills.add({
+            'name': 'retreat', 'confidence': 0.9,
+            'context': {'goal': 'backward', 'distance': 20.0},
+        })
+
+        recalled = mgr.recall_skills(
+            {'context': {'goal': 'forward', 'distance': 10.4}})
+        names = [s['name'] for s in recalled]
+        self.assertIn('approach', names)
+        self.assertNotIn('retreat', names)
+
+    def test_similarity_is_graded_and_bounded(self):
+        from soul.memory import MemoryManager
+
+        sim = MemoryManager._similarity
+        self.assertEqual(sim('forward', 'forward'), 1.0)
+        self.assertEqual(sim('forward', 'backward'), 0.0)
+        self.assertEqual(sim(10.0, 10.0), 1.0)
+        # 10.0 va 10.4 gan nhau -> tuong dong cao nhung < 1.
+        self.assertAlmostEqual(sim(10.0, 10.4), 1.0 / 1.4, places=6)
+        self.assertLess(sim(10.0, 20.0), sim(10.0, 10.4))
+        self.assertEqual(sim([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]), 1.0)
+        self.assertEqual(sim([1.0, 2.0], [1.0, 2.0, 3.0]), 0.0)
+        self.assertEqual(sim(None, None), 1.0)
+        self.assertEqual(sim(None, 1.0), 0.0)
+        self.assertGreaterEqual(sim([0.0, 0.0], [1.0, 1.0]), 0.0)
+        self.assertLessEqual(sim([0.0, 0.0], [1.0, 1.0]), 1.0)
+        # Doi xung.
+        self.assertAlmostEqual(sim({'a': 1.0}, {'a': 1.5}),
+                               sim({'a': 1.5}, {'a': 1.0}), places=6)
+
+    def test_recall_skills_important_always_recalled(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 'last_resort', 'confidence': 0.5, 'tags': ['important'],
+            'context': {'goal': 'backward'},
+        })
+        recalled = mgr.recall_skills(
+            {'context': {'goal': 'forward', 'distance': 99.0}})
+        self.assertIn('last_resort', [s['name'] for s in recalled])
+
+    def _tiny_soul(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 2
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 2
+        soul = Soul(cfg)
+        soul.set_goal(np.array([1.0, 0.0], dtype=np.float32))
+        return soul
+
+    def test_skill_context_schema_is_shared_by_store_and_recall(self):
+        # Truoc day `observe` luu boi canh {'observation','goal'} con
+        # `recall_skill_action` lai hoi {'goal','time'}: khoa `observation`
+        # khong bao gio duoc so khop. Ca hai phia phai dung cung mot schema.
+        soul = self._tiny_soul()
+        soul.act({'x': 1.0}, deterministic=True)
+        soul.observe({'x': -1.0}, np.array([0.5], dtype=np.float32), 1.0, False)
+
+        skill = soul.memory_manager.skills.skills[-1]
+        self.assertEqual(set(skill['context'].keys()), {'observation', 'goal'})
+
+    def test_skill_context_is_keyed_on_the_pre_action_observation(self):
+        # Ky nang phai duoc gan khoa theo quan sat LUC CHON hanh dong, khong
+        # phai quan sat sau khi hanh dong da xay ra (thu ma observe nhan duoc).
+        soul = self._tiny_soul()
+        pre = {'x': 1.0}
+        post = {'x': -1.0}
+        soul.act(pre, deterministic=True)
+        soul.observe(post, np.array([0.5], dtype=np.float32), 1.0, False)
+
+        stored = soul.memory_manager.skills.skills[-1]['context']['observation']
+        np.testing.assert_allclose(
+            stored['values'], soul._encode_observation(pre)['values'], rtol=1e-6)
+        self.assertFalse(np.allclose(
+            stored['values'], soul._encode_observation(post)['values'], rtol=1e-6))
+
+    def test_recall_matches_on_observation_not_only_goal(self):
+        # Hai ky nang cung goal, cung confidence, khac quan sat: phai chon
+        # dung ky nang co quan sat gan voi quan sat hien tai.
+        soul = self._tiny_soul()
+        goal = np.array([1.0, 0.0], dtype=np.float32)
+        enc_near = soul._encode_observation({'x': 1.0})
+        enc_far = soul._encode_observation({'x': -1.0})
+        soul.memory_manager.skills.add({
+            'name': 'near', 'confidence': 0.5,
+            'context': soul._skill_context(enc_near, goal),
+            'action': np.array([1.0], dtype=np.float32),
+        })
+        soul.memory_manager.skills.add({
+            'name': 'far', 'confidence': 0.5,
+            'context': soul._skill_context(enc_far, goal),
+            'action': np.array([-1.0], dtype=np.float32),
+        })
+
+        recalled = soul.recall_skill_action({'x': 1.0})
+        np.testing.assert_allclose(recalled, np.array([1.0], dtype=np.float32))
+
+    def test_recall_score_is_a_similarity_not_a_sum_over_keys(self):
+        # Diem khop phai la do tuong dong boi canh trong [0, 1], khong phai
+        # tong theo so khoa. Cong don khien ky nang nhieu khoa luon duoc loi
+        # the va nguong `_RECALL_MATCH_MIN` (0.5) mat dung nghia.
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 'goal_only', 'confidence': 0.5,
+            'context': {'goal': np.array([1.0, 0.0], dtype=np.float32)},
+            'action': np.array([1.0], dtype=np.float32),
+        })
+        # Nam khoa nhung moi khoa chi khop rat te -> trung binh ~0.11, duoi
+        # nguong. Voi phep cong cu thi tong ~0.54 se lot qua nguong.
+        mgr.skills.add({
+            'name': 'noisy', 'confidence': 0.5,
+            'context': {
+                'goal': np.array([0.0, 1.0], dtype=np.float32),
+                'a': np.array([100.0], dtype=np.float32),
+                'b': np.array([100.0], dtype=np.float32),
+                'c': np.array([100.0], dtype=np.float32),
+                'd': np.array([100.0], dtype=np.float32),
+            },
+            'action': np.array([-1.0], dtype=np.float32),
+        })
+
+        recalled = mgr.recall_skills({'context': {
+            'goal': np.array([1.0, 0.0], dtype=np.float32),
+            'a': np.array([0.0], dtype=np.float32),
+            'b': np.array([0.0], dtype=np.float32),
+            'c': np.array([0.0], dtype=np.float32),
+            'd': np.array([0.0], dtype=np.float32),
+        }})
+        names = [s['name'] for s in recalled]
+        self.assertIn('goal_only', names)
+        self.assertNotIn('noisy', names)
+
+    def test_brain_tag_event_uses_the_canonical_skill_context(self):
+        soul = self._tiny_soul()
+        event = soul.brain.tag_event(
+            {'x': 0.0}, np.array([0.25], dtype=np.float32), 1.0, False,
+            goal=np.array([1.0, 0.0], dtype=np.float32))
+        self.assertEqual(set(event['context'].keys()), {'observation', 'goal'})
+
+    def test_brain_tag_event_reuses_the_pre_action_encoding(self):
+        # `tag_event` (dung boi `remember`) phai gan boi canh ky nang bang
+        # quan sat LUC CHON hanh dong (`_action_obs_enc`), giong `observe`,
+        # chu khong encode lai quan sat SAU hanh dong. Neu khong, cung mot
+        # trai nghiem di qua `remember` va qua `observe` se mang hai boi canh
+        # khac nhau, va lan encode thua con dem tran ngan sach dac trung.
+        soul = self._tiny_soul()
+        pre = {'x': 1.0}
+        post = {'x': -1.0}
+        soul.act(pre, deterministic=True)
+        self.assertIsNotNone(soul._action_obs_enc)
+        event = soul.brain.tag_event(
+            post, np.array([0.5], dtype=np.float32), 1.0, False)
+        stored = event['context']['observation']
+        np.testing.assert_allclose(
+            stored['values'], soul._encode_observation(pre)['values'], rtol=1e-6)
+        self.assertFalse(np.allclose(
+            stored['values'], soul._encode_observation(post)['values'], rtol=1e-6))
+
+    def test_brain_tag_event_falls_back_to_encoding_without_cache(self):
+        # Khi goi `tag_event` truc tiep (khong qua `act`/`plan_action`) thi
+        # khong co bo dem san — phai tu encode quan sat hien tai, khong loi.
+        soul = self._tiny_soul()
+        event = soul.brain.tag_event(
+            {'x': 2.0}, np.array([0.5], dtype=np.float32), 1.0, False)
+        stored = event['context']['observation']
+        np.testing.assert_allclose(
+            stored['values'], soul._encode_observation({'x': 2.0})['values'], rtol=1e-6)
+
+    def test_brain_remember_records_each_experience_once(self):
+        # `remember` goi `store_event` (ghi bo nho) roi `observe`. Truoc
+        # day `observe` ghi bo nho lan nua, nen mot trai nghiem bi dem hai
+        # lan: archive/important tang 2 va `count` cua ky nang thanh 2.
+        soul = self._tiny_soul()
+        obs = {'x': 0.5}
+        action = np.array([0.25], dtype=np.float32)
+        arch = len(soul.memory_manager.archive.events)
+        imp = len(soul.memory_manager.important.items)
+        work = len(soul.memory_manager.working.events)
+        soul.brain.remember(obs, action, 1.0, True)
+        self.assertEqual(len(soul.memory_manager.archive.events) - arch, 1)
+        self.assertEqual(len(soul.memory_manager.important.items) - imp, 1)
+        self.assertEqual(len(soul.memory_manager.working.events) - work, 1)
+        counts = {s['name']: int(s.get('count', 1))
+                  for s in soul.memory_manager.skills.skills}
+        self.assertEqual(counts.get('success_pattern'), 1)
+
+    def test_skill_blend_weight_scales_with_recalled_confidence(self):
+        soul = self._tiny_soul()
+        action = np.array([1.0], dtype=np.float32)
+        skill = np.array([0.0], dtype=np.float32)
+
+        soul._recalled_confidence = 1.0
+        self.assertAlmostEqual(soul._skill_blend_weight(), 0.3, places=6)
+        np.testing.assert_allclose(
+            soul._blend_skill_action(action, skill),
+            np.array([0.7], dtype=np.float32), rtol=1e-6)
+
+        soul._recalled_confidence = 0.5
+        self.assertAlmostEqual(soul._skill_blend_weight(), 0.15, places=6)
+        np.testing.assert_allclose(
+            soul._blend_skill_action(action, skill),
+            np.array([0.85], dtype=np.float32), rtol=1e-6)
+
+        soul._recalled_confidence = 0.0
+        np.testing.assert_allclose(
+            soul._blend_skill_action(action, skill),
+            np.array([1.0], dtype=np.float32), rtol=1e-6)
+
+    def test_recall_skill_action_reports_confidence_for_blending(self):
+        soul = self._tiny_soul()
+        goal = np.array([1.0, 0.0], dtype=np.float32)
+        enc = soul._encode_observation({'x': 1.0})
+        soul.memory_manager.skills.add({
+            'name': 'weak', 'confidence': 0.4,
+            'context': soul._skill_context(enc, goal),
+            'action': np.array([1.0], dtype=np.float32),
+        })
+
+        recalled = soul.recall_skill_action({'x': 1.0})
+        np.testing.assert_allclose(recalled, np.array([1.0], dtype=np.float32))
+        self.assertAlmostEqual(soul._recalled_confidence, 0.4, places=6)
+
     def test_archive_memory_can_persist_to_disk(self):
         from soul.memory import MemoryManager
 
@@ -397,6 +638,40 @@ class SoulRegressionTests(unittest.TestCase):
         mgr.refresh_skills(current_time=50, decay=0.08)
         self.assertLess(mgr.skills.skills[0]['confidence'], 0.9)
 
+    def test_skill_decay_is_linear_in_elapsed_time(self):
+        # Nhieu lan refresh lien tiep phai tuong duong MOT lan suy giam tren
+        # tong thoi gian da troi qua, khong duoc nhan don (dieu tung khien ky
+        # nang tat han chi sau vai chuc buoc).
+        import math
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 's', 'confidence': 1.0, 'last_seen': 0,
+            'context': {'goal': 'forward'},
+        })
+        for t in range(1, 11):
+            mgr.refresh_skills(current_time=t, decay=0.1)
+        self.assertAlmostEqual(
+            mgr.skills.skills[0]['confidence'],
+            math.exp(-0.1 * 10), places=6)
+
+    def test_skill_decay_is_idempotent_at_the_same_time(self):
+        # Goi refresh nhieu lan tai cung mot moc thoi gian khong duoc lam
+        # giam them do tin cay cua ky nang.
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        mgr.skills.add({
+            'name': 's', 'confidence': 1.0, 'last_seen': 0,
+            'context': {'goal': 'forward'},
+        })
+        mgr.refresh_skills(current_time=7, decay=0.1)
+        first = mgr.skills.skills[0]['confidence']
+        mgr.refresh_skills(current_time=7, decay=0.1)
+        second = mgr.skills.skills[0]['confidence']
+        self.assertAlmostEqual(first, second, places=9)
+
     def test_archive_summary_creates_reusable_skill(self):
         from soul.memory import MemoryManager
 
@@ -415,6 +690,93 @@ class SoulRegressionTests(unittest.TestCase):
         skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
         self.assertTrue(skills)
         self.assertTrue(any(skill.get('context', {}).get('goal') == 'forward' for skill in skills))
+
+    def test_archive_summary_preserves_native_goal_schema(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        for i in range(3):
+            mgr.record_event({
+                'time': i,
+                'reward': 0.6,
+                'done': False,
+                'action': np.array([0.4], dtype=np.float32),
+                'context': {'observation': {'values': [float(i)]}, 'goal': [1.0, 0.0]},
+            }, important=True)
+
+        skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
+        summarized = [s for s in skills if 'summarized' in s.get('tags', [])]
+        self.assertEqual(len(summarized), 1)
+        self.assertEqual(summarized[0]['context']['goal'], [1.0, 0.0])
+
+        recalled = mgr.recall_skills(
+            {'context': {'goal': np.array([1.0, 0.0], dtype=np.float32)}})
+        self.assertTrue(any('summarized' in s.get('tags', []) for s in recalled))
+
+    def test_archive_summary_keeps_goal_label_readable(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        for i in range(2):
+            mgr.record_event({
+                'time': i,
+                'reward': 0.5,
+                'done': False,
+                'action': np.array([float(i)], dtype=np.float32),
+                'context': {'observation': {'values': [float(i)]}, 'goal': [0.0, 1.0]},
+            }, important=False)
+
+        skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
+        summarized = [s for s in skills if 'summarized' in s.get('tags', [])]
+        self.assertEqual(len(summarized), 1)
+        self.assertEqual(summarized[0]['count'], 2)
+        self.assertTrue(summarized[0]['name'].startswith('goal_vec_'))
+        self.assertNotIn('[', summarized[0]['name'])
+        self.assertNotIn(' ', summarized[0]['name'])
+
+    def test_archive_summary_separates_distinct_goals(self):
+        from soul.memory import MemoryManager
+
+        mgr = MemoryManager()
+        for i, goal in enumerate(([1.0, 0.0], [0.0, 1.0])):
+            mgr.record_event({
+                'time': i,
+                'reward': 0.4,
+                'done': False,
+                'action': np.array([0.1], dtype=np.float32),
+                'context': {'observation': {'values': [0.0]}, 'goal': goal},
+            }, important=False)
+
+        skills = mgr.summarize_archive_to_skills(min_events=2, max_skills=4)
+        summarized = [s for s in skills if 'summarized' in s.get('tags', [])]
+        # Mỗi mục tiêu chỉ xuất hiện một lần -> chưa đủ min_events.
+        self.assertEqual(summarized, [])
+
+    def test_skill_memory_merges_action_by_ema(self):
+        from soul.memory import SkillMemory
+
+        mem = SkillMemory()
+        mem.add({'name': 'approach', 'confidence': 0.5,
+                 'action': np.array([0.0], dtype=np.float32)})
+        mem.add({'name': 'approach', 'confidence': 0.5,
+                 'action': np.array([1.0], dtype=np.float32)})
+
+        skill = mem.skills[0]
+        self.assertEqual(skill['count'], 2)
+        # 0.7 * 0.0 + 0.3 * 1.0 == 0.3, thay cho viec dong bang o 0.0.
+        np.testing.assert_allclose(
+            skill['action'], np.array([0.3], dtype=np.float32), rtol=1e-6)
+
+    def test_skill_memory_falls_back_when_action_shapes_differ(self):
+        from soul.memory import SkillMemory
+
+        mem = SkillMemory()
+        mem.add({'name': 'mix', 'confidence': 0.5,
+                 'action': np.array([0.0, 0.0], dtype=np.float32)})
+        mem.add({'name': 'mix', 'confidence': 0.5,
+                 'action': np.array([1.0], dtype=np.float32)})
+        np.testing.assert_allclose(
+            mem.skills[0]['action'], np.array([1.0], dtype=np.float32))
 
     def test_soul_archive_can_persist_and_restore(self):
         cfg = Config()
@@ -1054,6 +1416,41 @@ class ImagineContinueAlignmentTests(unittest.TestCase):
         self.assertGreater(len(seen_r), 0)
         for reward_h, cont_h in zip(seen_r, seen_c):
             np.testing.assert_allclose(reward_h.numpy(), cont_h.numpy(), rtol=1e-6)
+class LambdaReturnBootstrapTests(unittest.TestCase):
+    def test_truncation_boundary_bootstraps_with_v_h_not_zero(self):
+        import torch
+        from soul.imagine import imagine_actor_critic
+
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 2
+        cfg.model.use_goal = True
+        soul = Soul(cfg)
+
+        B, v0 = 2, 5.0
+        h0 = torch.zeros(B, cfg.model.hidden_dim)
+        z0 = torch.zeros(B, cfg.model.latent_dim)
+        goal = torch.zeros(B, cfg.model.goal_dim)
+        soul.model.reward_head.forward = lambda h, z: torch.zeros(h.shape[0])
+        soul.model.continue_head.forward = lambda h, z: torch.full((h.shape[0],), 20.0)
+        soul.model.value_head.forward = lambda h, z, g: torch.full((h.shape[0],), v0)
+
+        gamma, lam, horizon = 0.5, 0.95, 2
+        out = imagine_actor_critic(
+            soul.model, h0, z0, goal, soul.model.reward_head,
+            soul.model.continue_head, soul.model.value_head,
+            soul.model.policy_head, gamma, lam, horizon)
+
+        targets = out['value_targets']
+        # V^lambda_H = V(s_H) = v0; r=0 and cont=1 make the boundary gamma*v0.
+        expected_last = gamma * v0
+        expected_first = gamma * ((1 - lam) * v0 + lam * expected_last)
+        np.testing.assert_allclose(float(targets[0, -1]), expected_last, rtol=1e-4)
+        np.testing.assert_allclose(float(targets[0, 0]), expected_first, rtol=1e-4)
+
 class CemActionEffectTests(unittest.TestCase):
     def test_cem_scores_the_action_effect_state(self):
         import torch
@@ -1234,6 +1631,27 @@ class DatasetIngestTests(unittest.TestCase):
         self.assertEqual(ingest(soul, str(path)), 2)
         self.assertEqual(len(soul.replay.episodes), 2)
         self.assertIn('position', soul.obs_norm)
+
+    def test_read_csv_splits_episodes_on_done_without_ep_column(self):
+        import tempfile
+        from pathlib import Path
+
+        from soul.dataset import read_csv
+
+        path = Path(tempfile.mkdtemp()) / 'no_ep.csv'
+        with open(path, 'w', newline='', encoding='utf-8') as handle:
+            writer = csv.writer(handle)
+            writer.writerow(['done', 'reward', 'a0', 'x'])
+            writer.writerow([0, 0.0, 0.1, 1.0])
+            writer.writerow([1, 0.0, 0.1, 2.0])
+            writer.writerow([0, 0.0, 0.1, 3.0])
+            writer.writerow([1, 0.0, 0.1, 4.0])
+
+        episodes = read_csv(str(path), action_dim=1, goal_dim=0)
+        self.assertEqual(len(episodes), 2)
+        self.assertEqual([e['done'] for e in episodes], [[0, 1], [0, 1]])
+        self.assertEqual([o['x'] for o in episodes[0]['obs']], [1.0, 2.0])
+        self.assertEqual([o['x'] for o in episodes[1]['obs']], [3.0, 4.0])
 
     def test_ingest_rejects_actions_outside_applied_bounds(self):
         from soul.dataset import to_episodes

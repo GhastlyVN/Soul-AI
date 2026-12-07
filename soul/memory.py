@@ -55,19 +55,49 @@ class SkillMemory:
         self.maxlen = maxlen
         self.skills: List[Dict[str, Any]] = []
 
+    @staticmethod
+    def _merge_action(old: Any, new: Any) -> Any:
+        """Trộn hành động của kỹ năng đã có với lần quan sát mới.
+
+        Trước đây khi gộp theo tên, `action` bị đóng băng ở lần tạo đầu tiên,
+        nên một kỹ năng được tái sử dụng nhiều lần mãi thiên về hành động cũ
+        dù chính sách đã tiến hoá. Dùng trung bình mũ 0.7/0.3, đồng bộ với cách
+        trộn `confidence`, để kỹ năng bám theo hành động gần đây.
+        """
+        if new is None:
+            return old
+        if old is None:
+            return new
+        try:
+            a_old = np.asarray(old, dtype=np.float32).reshape(-1)
+            a_new = np.asarray(new, dtype=np.float32).reshape(-1)
+        except (TypeError, ValueError):
+            return new
+        if a_old.size == 0 or a_old.size != a_new.size:
+            return new
+        return (0.7 * a_old + 0.3 * a_new).astype(np.float32)
+
     def add(self, skill: Dict[str, Any]):
         for existing in self.skills:
             if existing.get('name') == skill.get('name'):
                 existing['confidence'] = float(existing.get('confidence', 0.0)) * 0.7 + float(skill.get('confidence', 0.0)) * 0.3
                 existing['count'] = int(existing.get('count', 1)) + 1
                 existing['last_seen'] = skill.get('last_seen')
+                existing['action'] = self._merge_action(existing.get('action'), skill.get('action'))
                 return
         self.skills.append({**skill, 'count': 1})
         if len(self.skills) > self.maxlen:
             self.skills = self.skills[-self.maxlen:]
 
     def decay(self, current_time: Optional[int] = None, decay: float = 0.02):
-        """Làm suy yếu kỹ năng cũ theo thời gian để tránh giữ lại skill đã lỗi thời."""
+        """Làm suy yếu kỹ năng cũ theo thời gian để tránh giữ lại skill đã lỗi thời.
+
+        `last_seen` đóng vai trò mốc thời gian kể từ lần cập nhật hay suy giảm
+        gần nhất; sau mỗi lần suy giảm, mốc này được dời về `current_time`. Nhờ
+        vậy suy giảm là tuyến tính theo khoảng thời gian đã trôi qua, thay vì bị
+        nhân dồn mỗi khi `refresh_skills` được gọi lặp lại (điều từng khiến kỹ
+        năng tắt hẳn chỉ sau vài chục bước).
+        """
         if not self.skills:
             return []
         if current_time is None:
@@ -87,7 +117,9 @@ class SkillMemory:
             confidence = float(skill.get('confidence', 0.0))
             decayed = confidence * math.exp(-max(0.0, decay) * age)
             skill['confidence'] = float(decayed)
-            skill['last_seen'] = current_time if skill.get('last_seen') is None else skill.get('last_seen')
+            # Dời mốc suy giảm về hiện tại: gọi `refresh_skills` nhiều lần tại
+            # cùng một mốc thời gian phải là bất biến, không cộng dồn suy giảm.
+            skill['last_seen'] = current_time
             if skill['confidence'] > 0.01:
                 updated.append(skill)
         self.skills = updated
@@ -233,30 +265,72 @@ class MemoryManager:
         self.archive.skills = [s for s in self.archive.skills if float(s.get('confidence', 0.0)) > 0.01]
         return self.skills.skills
 
+    @staticmethod
+    def _group_key(value: Any) -> Any:
+        """Chuẩn hoá giá trị bối cảnh thành khoá băm được, giữ nguyên ngữ nghĩa.
+
+        Mục tiêu dạng vector được làm tròn nhẹ để các biến thể trôi nổi rất nhỏ
+        vẫn gộp chung, thay vì mỗi bước lại sinh thêm một nhóm mới.
+        """
+        if isinstance(value, dict):
+            return tuple(sorted(
+                (str(k), MemoryManager._group_key(v)) for k, v in value.items()))
+        if isinstance(value, (list, tuple)):
+            return tuple(MemoryManager._group_key(v) for v in value)
+        if isinstance(value, np.ndarray):
+            return MemoryManager._group_key(value.tolist())
+        if isinstance(value, np.generic):
+            value = value.item()
+        if isinstance(value, bool) or value is None or isinstance(value, (str, bytes)):
+            return value
+        if isinstance(value, float):
+            return round(value, 3)
+        if isinstance(value, int):
+            return value
+        return str(value)
+
+    @staticmethod
+    def _goal_label(goal: Any) -> str:
+        """Nhãn ngắn gọn cho tên skill, an toàn cả với mục tiêu dạng vector."""
+        if isinstance(goal, str):
+            label = goal.strip().replace(' ', '_')
+            return label or 'generic'
+        if isinstance(goal, (np.ndarray, list, tuple)):
+            arr = np.asarray(goal, dtype=np.float32).reshape(-1)
+            return 'vec_' + '_'.join(f'{float(v):.2f}' for v in arr[:4])
+        return str(goal)
+
     def summarize_archive_to_skills(self, *, min_events: int = 2,
                                    max_skills: int = 4) -> List[Dict[str, Any]]:
-        """Tổng hợp nhiều event tương tự từ archive thành một skill reusable.
+        """Tổng hợp nhiều event cùng mục tiêu từ archive thành một skill reusable.
 
-        Ví dụ: nhiều lần thử hành động tương tự với cùng mục tiêu sẽ được gộp
-        thành một skill dạng 'goal_forward_pattern', giúp agent học được một
-        kiểu hành động ổn định thay vì chỉ nhớ từng bước riêng lẻ.
+        Nhóm theo MỤC TIÊU và giữ nguyên kiểu gốc của nó (chuỗi, one-hot hay
+        embedding), thay vì chuỗi hoá thành một khoá ký tự. Nhờ vậy bối cảnh
+        của skill tổng hợp dùng đúng schema mà `recall_skills` so khớp, nên nó
+        thực sự được gọi lại; `observation` không đưa vào khoá vì nó đổi mỗi
+        bước và sẽ làm loãng điểm khớp ở phía recall.
         """
         if not self.archive.events:
             return []
 
-        grouped: Dict[str, Dict[str, Any]] = {}
+        grouped: Dict[Any, Dict[str, Any]] = {}
         for event in self.archive.events:
             context = event.get('context', {})
-            goal = 'generic'
+            goal: Any = None
             if isinstance(context, dict):
-                goal = str(context.get('goal') or context.get('target') or 'generic')
+                for key in ('goal', 'target'):
+                    if key in context:
+                        goal = context.get(key)
+                        break
+            if goal is None or (isinstance(goal, (list, tuple, np.ndarray)) and len(goal) == 0):
+                goal = 'generic'
             action = event.get('action')
             action_value = 0.0
             if action is not None:
                 arr = np.asarray(action, dtype=np.float32).reshape(-1)
                 if arr.size:
                     action_value = float(np.mean(arr))
-            key = str(goal)
+            key = self._group_key(goal)
             bucket = grouped.setdefault(key, {
                 'goal': goal,
                 'events': [],
@@ -277,7 +351,7 @@ class MemoryManager:
             reward_mean = group['reward_total'] / len(events)
             confidence = min(0.99, 0.35 + max(0.0, reward_mean) + 0.15 * min(len(events), 5))
             skill = {
-                'name': f"goal_{str(goal).replace(' ', '_')}_pattern",
+                'name': f"goal_{self._goal_label(goal)}_pattern",
                 'tags': ['archive', 'summarized'],
                 'confidence': float(confidence),
                 'last_seen': max(int(float(e.get('time', 0))) for e in events),
@@ -291,17 +365,49 @@ class MemoryManager:
 
         return created[:max_skills]
 
+    # Minimum graded context similarity for a non-'important' skill to be
+    # recalled. 0.5 corresponds to mean |a - b| <= 1 in the context's own units.
+    _RECALL_MATCH_MIN = 0.5
+
+    @staticmethod
+    def _similarity(a: Any, b: Any) -> float:
+        """Độ tương đồng có thứ tự trong [0, 1] giữa hai giá trị bối cảnh.
+
+        - 1.0 khi hai giá trị vô hướng không phải số bằng nhau (chuỗi/bool)
+          hoặc khi cả hai key đều vắng mặt;
+        - với số và vector: ``1 / (1 + mean|a - b|)`` nên bối cảnh lân cận vẫn
+          được nhớ, không chỉ bối cảnh trùng khít;
+        - dict lồng nhau: trung bình đệ quy theo key;
+        - 0.0 khi khác kiểu hoặc thiếu key.
+        """
+        if a is None or b is None:
+            return 1.0 if a is b else 0.0
+        if isinstance(a, (str, bytes, bool)) or isinstance(b, (str, bytes, bool)):
+            return 1.0 if a == b else 0.0
+        if isinstance(a, dict) and isinstance(b, dict):
+            keys = set(a) | set(b)
+            if not keys:
+                return 1.0
+            return float(np.mean(
+                [MemoryManager._similarity(a.get(k), b.get(k)) for k in keys]))
+        try:
+            va = np.asarray(a, dtype=np.float64).reshape(-1)
+            vb = np.asarray(b, dtype=np.float64).reshape(-1)
+        except (TypeError, ValueError):
+            return 1.0 if a == b else 0.0
+        if va.size != vb.size:
+            return 0.0
+        if va.size == 0:
+            return 1.0
+        return float(1.0 / (1.0 + float(np.mean(np.abs(va - vb)))))
+
     def recall_skills(self, context: Optional[Dict[str, Any]] = None,
                      *, limit: int = 5) -> List[Dict[str, Any]]:
-        """Tìm các skill có cùng bối cảnh nhất."""
-        def _matches(a, b):
-            if isinstance(a, (list, tuple, np.ndarray)) or isinstance(b, (list, tuple, np.ndarray)):
-                try:
-                    return bool(np.array_equal(np.asarray(a, dtype=np.float32), np.asarray(b, dtype=np.float32)))
-                except Exception:
-                    return list(a) == list(b) if isinstance(a, (list, tuple)) or isinstance(b, (list, tuple)) else str(a) == str(b)
-            return a == b
+        """Tìm các skill có cùng bối cảnh nhất.
 
+        Bối cảnh được so khớp theo độ tương đồng (xem `_similarity`) thay vì
+        đòi hỏi bằng nhau tuyệt đối, nên các skill gần giống vẫn được gọi lại.
+        """
         if not self.skills.skills:
             return []
         if context is None:
@@ -313,13 +419,16 @@ class MemoryManager:
 
         matches = []
         for skill in self.skills.skills:
-            score = 0
+            # Diem khop la TRUNG BINH do tuong dong boi canh (trong [0, 1]),
+            # khong phai TONG. Cong don lam ky nang co nhieu khoa luon duoc
+            # loi the, va khien nguong `_RECALL_MATCH_MIN` (0.5) mat dung
+            # nghia — no duoc dinh nghia la mot do tuong dong, khong phai tong.
+            score = 0.0
             s_ctx = skill.get('context', {})
-            if isinstance(s_ctx, dict):
-                for k, v in s_ctx.items():
-                    if _matches(ctx.get(k), v):
-                        score += 1
-            if score > 0 or 'important' in skill.get('tags', []):
+            if isinstance(s_ctx, dict) and s_ctx:
+                score = float(np.mean([
+                    self._similarity(ctx.get(k), v) for k, v in s_ctx.items()]))
+            if score >= self._RECALL_MATCH_MIN or 'important' in skill.get('tags', []):
                 confidence = float(skill.get('confidence', 0.0))
                 matches.append((score, confidence, skill))
         if not matches:

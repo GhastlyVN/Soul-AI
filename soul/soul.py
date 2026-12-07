@@ -70,14 +70,23 @@ class SoulBrain:
     def tag_event(self, observation: Any, action: np.ndarray,
                  reward: float, done: bool, goal: Optional[np.ndarray] = None) -> Dict[str, Any]:
         """Gắn nhãn trải nghiệm thành một event có bối cảnh và nhãn quan trọng."""
+        goal_vec = None if goal is None else np.asarray(goal, dtype=np.float32)
+        # Bối cảnh kỹ năng phải khớp `observe`: dùng lại quan sát đã mã hoá LÚC
+        # CHỌN hành động (`_action_obs_enc`) thay vì encode lại quan sát SAU
+        # hành động. Nếu không, cùng một trải nghiệm đi qua `remember` và qua
+        # `observe` sẽ mang hai bối cảnh khác nhau, và lần encode thừa còn tính
+        # tràn ngân sách đặc trưng hai lần khi schema đã đóng băng.
+        enc = (self.soul._action_obs_enc
+               if self.soul._action_obs_enc is not None
+               else self.soul._encode_observation(observation))
         event = {
             'observation': observation,
             'action': np.asarray(action, dtype=np.float32),
             'reward': float(reward),
             'done': bool(done),
-            'goal': None if goal is None else np.asarray(goal, dtype=np.float32),
+            'goal': goal_vec,
             'time': self.soul.steps,
-            'context': {'done': bool(done), 'goal': None if goal is None else np.asarray(goal, dtype=np.float32)},
+            'context': self.soul._skill_context(enc, goal_vec),
             'tags': ['runtime'],
         }
         if abs(float(reward)) > 0.05:
@@ -115,7 +124,8 @@ class SoulBrain:
         """Ghi nhớ trải nghiệm mới để học ngay khi nó xuất hiện."""
         event = self.tag_event(observation, action, reward, done, goal)
         self.store_event(event, important=(abs(float(reward)) > 0.05 or bool(done)))
-        self.soul.observe(observation, action, reward, done, goal)
+        self.soul.observe(observation, action, reward, done, goal,
+                          record_memory=False)
 
     def learn(self, force: bool = False, real_time: bool = False,
               online_steps: int = 1) -> Optional[Dict[str, float]]:
@@ -158,6 +168,10 @@ def _checked_obs_norm(value):
 
 class Soul:
     """Một 'linh hồn' độc lập — chỉ biết quan sát, hành động, học."""
+
+    # Trọng số tối đa mà một kỹ năng được phép nghiêng hành động liên tục.
+    # Kỹ năng càng ít tin cậy càng nghiêng ít (xem `_skill_blend_weight`).
+    _SKILL_BLEND = 0.3
 
     def __init__(self, cfg: Optional[Config] = None, checkpoint: Optional[str] = None,
                  *, trusted_checkpoint: bool = False):
@@ -203,6 +217,12 @@ class Soul:
         self._prev_action = None
         self._goal = None
         self._planner_cont_action = None
+        # Quan sát đã mã hoá LÚC CHỌN hành động. Kỹ năng được gắn khoá theo
+        # trạng thái đó, chứ không phải trạng thái sau khi hành động xảy ra
+        # (thứ mà `observe` nhận được).
+        self._action_obs_enc = None
+        # Độ tin cậy của kỹ năng được gọi lại gần nhất, dùng cho việc trộn.
+        self._recalled_confidence = 1.0
 
         if checkpoint:
             self.load(checkpoint, trusted=trusted_checkpoint)
@@ -213,6 +233,21 @@ class Soul:
         if self.obs_norm:
             observation = apply_norm(observation, self.obs_norm)
         return self.enc.encode(observation, **kwargs)
+
+    def _skill_context(self, enc: Dict[str, np.ndarray],
+                       goal: Optional[np.ndarray]) -> Dict[str, Any]:
+        # Bối cảnh gọi lại kỹ năng phải dùng CÙNG schema ở chỗ lưu và chỗ
+        # hỏi. Trước đây `observe` lưu {'observation', 'goal'} còn
+        # `recall_skill_action` lại hỏi {'goal', 'time'}, nên `observation`
+        # chưa bao giờ được so khớp và việc gọi lại gần như chỉ dựa vào goal.
+        g = np.asarray(
+            goal if goal is not None
+            else np.zeros(self.model.goal_dim, np.float32),
+            dtype=np.float32,
+        ).reshape(-1)
+        obs = {k: np.asarray(v, dtype=np.float32).reshape(-1)
+               for k, v in enc.items()}
+        return {'observation': obs, 'goal': g}
 
     # -----------------------------------------------------------------
     def set_goal(self, goal: np.ndarray):
@@ -230,14 +265,17 @@ class Soul:
     def recall_skill_action(self, observation: Any) -> Optional[np.ndarray]:
         """Lấy skill phù hợp nhất với bối cảnh hiện tại để làm bias cho hành động."""
         enc = self._encode_observation(observation)
-        context = {'goal': self._goal.copy().reshape(-1).tolist() if self._goal is not None else [],
-                   'time': float(enc['values'][self.enc._schema.get('time', 0)] if 'time' in self.enc._schema else 0.0)}
+        context = self._skill_context(enc, self._goal)
+        # Mặc định tin cậy tối đa để `_blend_skill_action` giữ đúng hành vi
+        # cũ khi không có kỹ năng nào được gọi lại.
+        self._recalled_confidence = 1.0
         skills = self.memory_manager.recall_skills({'context': context})
         if not skills:
             return None
         action = skills[0].get('action')
         if action is None:
             return None
+        self._recalled_confidence = float(skills[0].get('confidence', 1.0))
         arr = np.asarray(action, dtype=np.float32).reshape(-1)
         if arr.size == 0:
             return None
@@ -246,6 +284,14 @@ class Soul:
         elif arr.size > self.cfg.model.action_dim:
             arr = arr[:self.cfg.model.action_dim]
         return arr.astype(np.float32)
+
+    def _skill_blend_weight(self) -> float:
+        # Một kỹ năng chỉ nên nghiêng hành động theo mức độ tin cậy của nó.
+        # Trước đây luôn nghiêng cố định 0.3 bất kể confidence; giờ kỹ năng ít
+        # tin cậy (hoặc đã suy giảm theo thời gian) nghiêng ít hơn, còn kỹ năng
+        # confidence tối đa vẫn giữ đúng 0.3 như cũ.
+        conf = float(getattr(self, '_recalled_confidence', 1.0))
+        return self._SKILL_BLEND * max(0.0, min(1.0, conf))
 
     def _blend_skill_action(self, action: np.ndarray,
                             skill_action: np.ndarray) -> np.ndarray:
@@ -272,8 +318,10 @@ class Soul:
             recalled = recalled[:action_dim]
 
         continuous_dim = action_dim - discrete_dim
+        weight = self._skill_blend_weight()
         blended[:continuous_dim] = (
-            0.7 * blended[:continuous_dim] + 0.3 * recalled[:continuous_dim]
+            (1.0 - weight) * blended[:continuous_dim]
+            + weight * recalled[:continuous_dim]
         )
         if discrete_dim:
             discrete = blended[continuous_dim:]
@@ -306,6 +354,7 @@ class Soul:
 
         goal = self._goal if self._goal is not None else np.zeros((1, self.model.goal_dim), np.float32)
         enc = self._encode_observation(observation)
+        self._action_obs_enc = enc
         obs_vec = np.concatenate([enc['values'], enc['mask'], enc['text']], axis=0)
 
         # `act()` returns immediately after planning, so its own recurrent
@@ -462,6 +511,7 @@ class Soul:
 
         # Vector hóa quan sát.
         enc = self._encode_observation(observation)
+        self._action_obs_enc = enc
         obs_vec = np.concatenate([enc['values'], enc['mask'], enc['text']], axis=0)
 
         # Khởi tạo trạng thái nếu lần đầu.
@@ -561,7 +611,7 @@ class Soul:
     def observe(self, observation: Any, action: np.ndarray,
                 reward: float, done: bool, goal: Optional[np.ndarray] = None,
                 *, applied_action: Optional[np.ndarray] = None,
-                record: bool = True):
+                record: bool = True, record_memory: bool = True):
         """Ghi nhận kết quả của hành động vừa thực hiện.
 
         `observation` là quan sát SAU khi đã thực hiện `action`.
@@ -572,6 +622,10 @@ class Soul:
         sau khi clip/biến đổi; nếu không truyền thì dùng `action`.
         `record=False` chỉ cập nhật trạng thái runtime, không ghi replay hay
         memory; dùng cho episode đánh giá.
+        `record_memory=False` bỏ phần ghi bộ nhớ (working/important/archive) và
+        kỹ năng nhưng vẫn ghi replay; dùng khi bộ nhớ đã được ghi ở nơi khác
+        (ví dụ `SoulBrain.remember` gọi `store_event` trước) để một trải nghiệm
+        không bị đếm hai lần.
         """
         recorded_action = np.asarray(
             action if applied_action is None else applied_action,
@@ -585,6 +639,12 @@ class Soul:
 
         # Vector hóa quan sát mới.
         enc = self._encode_observation(observation)
+        # Bối cảnh kỹ năng dùng quan sát LÚC CHỌN hành động (trạng thái trước
+        # hành động), không phải quan sát sau khi hành động đã xảy ra.
+        # `act`/`plan_action` để lại enc đó; nếu gọi `observe` trực tiếp thì
+        # đành dùng quan sát hiện tại.
+        context_enc = self._action_obs_enc if self._action_obs_enc is not None else enc
+        self._action_obs_enc = None
         if goal is not None:
             g = np.asarray(goal, dtype=np.float32).reshape(-1)
             if g.size != self.model.goal_dim:
@@ -599,25 +659,26 @@ class Soul:
                                 g, self._planner_cont_action)
             self.ep_reward += reward
             self.ep_len += 1
-            event = {
-                'time': self.steps,
-                'action': recorded_action.copy(),
-                'reward': float(reward),
-                'done': bool(done),
-                'goal': g.copy(),
-                'context': {'observation': enc, 'goal': g.copy()},
-            }
-            self.memory_manager.record_event(
-                event, important=(abs(float(reward)) > 0.05 or bool(done)))
-            self.memory_manager.refresh_skills(current_time=self.steps, decay=0.02)
-            if abs(float(reward)) > 0.05 or bool(done):
-                name = 'success_pattern' if float(reward) >= 0.0 else 'avoid_failure'
-                self.memory_manager.extract_skill(
-                    event,
-                    name=name,
-                    tags=['important', 'runtime'],
-                    confidence=min(0.99, 0.5 + abs(float(reward))),
-                )
+            if record_memory:
+                event = {
+                    'time': self.steps,
+                    'action': recorded_action.copy(),
+                    'reward': float(reward),
+                    'done': bool(done),
+                    'goal': g.copy(),
+                    'context': self._skill_context(context_enc, g),
+                }
+                self.memory_manager.record_event(
+                    event, important=(abs(float(reward)) > 0.05 or bool(done)))
+                self.memory_manager.refresh_skills(current_time=self.steps, decay=0.02)
+                if abs(float(reward)) > 0.05 or bool(done):
+                    name = 'success_pattern' if float(reward) >= 0.0 else 'avoid_failure'
+                    self.memory_manager.extract_skill(
+                        event,
+                        name=name,
+                        tags=['important', 'runtime'],
+                        confidence=min(0.99, 0.5 + abs(float(reward))),
+                    )
         self.steps += 1
 
         if done:
@@ -731,6 +792,8 @@ class Soul:
         self._z = None
         self._prev_action = None
         self._planner_cont_action = None
+        self._action_obs_enc = None
+        self._recalled_confidence = 1.0
         self._cur_ep = Episode()
         self._recent_actions.clear()
         self.ep_reward = 0.0

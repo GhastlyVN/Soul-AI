@@ -40,6 +40,25 @@ def _kl_normal(mu_p, lv_p, mu_q, lv_q):
                   + ((mu_q - mu_p) ** 2) / lv_p.exp())
 
 
+def _kl_balancing(post_mu, post_lv, prior_mu, prior_lv, free_nats):
+    """Hai nhanh KL balancing (DreamerV3), tra ve (kl_prior, kl_post).
+
+    `kl_prior = KL(sg(post) || prior)` day prior doan trang thai tu qua khu.
+    `kl_post  = KL(post || sg(prior))` day encoder bam theo phan phoi that;
+    so hang entropy `log(sigma_prior/sigma_post)` o nhanh nay khong keo
+    phuong sai posterior ve 0. Truoc day doi so cua nhanh hai bi dao
+    (`KL(sg(prior) || post)`), trai voi cong thuc da ghi trong tai lieu va
+    lam so hang entropy doi dau; xem `test_kl_balancing_post_branch_matches_documented_formula`.
+    """
+    kl_prior = _kl_normal(prior_mu, prior_lv,
+                          post_mu.detach(), post_lv.detach()).sum(-1)
+    kl_post = _kl_normal(prior_mu.detach(), prior_lv.detach(),
+                         post_mu, post_lv).sum(-1)
+    kl_prior = torch.maximum(kl_prior, kl_prior.new_tensor(free_nats))
+    kl_post = torch.maximum(kl_post, kl_post.new_tensor(free_nats))
+    return kl_prior, kl_post
+
+
 def reward_sample_weight(rewards):
     "Weight sparse rewards 4x while preserving the batch loss scale."
     weight = 1.0 + 4.0 * (rewards.abs() > 1e-6).float()
@@ -209,12 +228,8 @@ class Trainer:
         # thật, còn nhánh thứ nhất buộc prior đoán được từ quá khứ. Trọng
         # số 0.1 cho posterior là để encoder không bị ngợp vì nhiệm vụ chính
         # là làm prior đoán tốt.
-        kl_prior = _kl_normal(prior_mu, prior_lv,
-                              post_mu.detach(), post_lv.detach()).sum(-1)
-        kl_post = _kl_normal(post_mu, post_lv,
-                             prior_mu.detach(), prior_lv.detach()).sum(-1)
-        kl_prior = torch.maximum(kl_prior, kl_prior.new_tensor(tc.free_nats))
-        kl_post = torch.maximum(kl_post, kl_post.new_tensor(tc.free_nats))
+        kl_prior, kl_post = _kl_balancing(
+            post_mu, post_lv, prior_mu, prior_lv, tc.free_nats)
         # Mask out row 0 from transition KL (boundary-invalid).
         kl_prior = kl_prior * transition_valid
         kl_post = kl_post * transition_valid

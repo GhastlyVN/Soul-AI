@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 
 from minicraft import MiniCraftEnv
@@ -53,7 +54,10 @@ def test_imagine_is_repeatable_with_same_seed_and_actions():
 
     assert isinstance(first, ImagineResult)
     np.testing.assert_array_equal(first.pred_obs, second.pred_obs)
-    np.testing.assert_array_equal(first.uncertainty, np.zeros(3, dtype=np.float32))
+    assert first.uncertainty.shape == (3,)
+    assert np.isfinite(first.uncertainty).all()
+    assert (first.uncertainty > 0).all()
+    np.testing.assert_array_equal(first.uncertainty, second.uncertainty)
     assert first.horizon == 3
     assert first.pred_obs.shape == (3, adapter.soul.cfg.obs.max_features)
 
@@ -177,3 +181,122 @@ def test_minicraft_factory_configures_nine_discrete_actions():
     assert adapter.soul.cfg.model.discrete_dim == 9
     np.testing.assert_array_equal(
         adapter._encode_action(5), np.asarray([0, 0, 0, 0, 0, 1, 0, 0, 0], dtype=np.float32))
+
+
+def test_imagine_uncertainty_equals_mean_prior_latent_variance():
+    soul, adapter = make_adapter()
+    snap = adapter.snapshot()
+    actions = [0, 1]
+
+    torch.manual_seed(7)
+    result = adapter.imagine(snap, actions)
+
+    # Recompute the prior rollout independently under the same seed; the value
+    # reported as uncertainty must be exp(prior log-variance) averaged over
+    # latent dimensions and over the batch.
+    torch.manual_seed(7)
+    encoded = [adapter._encode_action(a) for a in actions]
+    action_tensor = torch.as_tensor(
+        np.stack(encoded)[None, ...], dtype=torch.float32)
+    payload = snap.payload
+    h = payload['h'].detach().clone().to(soul.device)
+    z = payload['z'].detach().clone().to(soul.device)
+    with torch.no_grad():
+        rollout = soul.model.dynamics.imagine_sequence(h, z, action_tensor)
+        expected = torch.exp(rollout['logvar'].detach()).mean(dim=-1).mean(dim=0)
+
+    assert result.uncertainty.shape == (2,)
+    np.testing.assert_allclose(
+        result.uncertainty, expected.cpu().numpy(), rtol=1e-5, atol=1e-6)
+
+
+def test_latent_surprise_is_kl_between_posterior_and_prior():
+    soul, adapter = make_adapter()
+    adapter.observe({'x': 1.0}, 0, 0.0, False)
+    value = adapter.latent_surprise()
+    assert np.isfinite(value)
+    assert value >= 0.0
+    # The value is consumed on read, mirroring surprise().
+    with pytest.raises(RuntimeError):
+        adapter.latent_surprise()
+
+
+def test_latent_surprise_does_not_leak_across_terminal_observe():
+    _, adapter = make_adapter()
+    adapter.observe({'x': 1.0}, 0, 0.0, False)
+    # Leave the first transition's signal pending, then finish the episode.
+    adapter.observe({'x': 2.0}, 0, 0.0, True)
+    with pytest.raises(RuntimeError, match='non-terminal observe'):
+        adapter.latent_surprise()
+
+
+def test_latent_surprise_unavailable_after_reset_and_terminal_step():
+    soul, adapter = make_adapter()
+    with pytest.raises(RuntimeError):
+        adapter.latent_surprise()
+    # A terminal observe() skips the posterior, so no latent surprise exists.
+    adapter.observe({'x': 1.0}, 0, 0.0, True)
+    with pytest.raises(RuntimeError):
+        adapter.latent_surprise()
+
+
+def test_robust_ood_threshold_needs_min_samples():
+    # Khong du mau thi tin hieu KHONG san co, tra None thay vi doan bua.
+    assert SoulAdapter.robust_ood_threshold([0.1, 0.2], min_samples=8) is None
+
+
+def test_robust_ood_threshold_is_median_plus_k_mad():
+    samples = [0.10, 0.11, 0.09, 0.12, 0.10, 0.11, 0.09, 0.10]
+    threshold = SoulAdapter.robust_ood_threshold(samples, k=3.0, min_samples=8)
+    assert threshold is not None
+    # median = 0.10, MAD = 0.01 -> 0.10 + 3 * 1.4826 * 0.01
+    assert abs(threshold - (0.10 + 3.0 * 1.4826 * 0.01)) < 1e-9
+    # Mot diem loi khong duoc keo lech baseline nhu mean+std.
+    with_outlier = samples + [50.0]
+    robust = SoulAdapter.robust_ood_threshold(with_outlier, k=3.0, min_samples=8)
+    assert robust < 1.0
+
+
+def test_observe_records_raw_surprise():
+    _, adapter = make_adapter()
+    assert adapter.latest_surprise() is None
+    adapter.observe({'x': 1.0}, 0, 0.0, False)
+    latest = adapter.latest_surprise()
+    assert latest is not None
+    assert np.isfinite(latest)
+    assert latest >= 0.0
+
+
+def test_is_novel_flags_outlier_against_rolling_history():
+    _, adapter = make_adapter()
+    for value in [0.10, 0.11, 0.09, 0.12, 0.10, 0.11, 0.09, 0.10]:
+        adapter._record_surprise(value)
+    # Gia tri nam trong dai binh thuong -> khong moi.
+    adapter._record_surprise(0.10)
+    assert adapter.is_novel(k=3.0) is False
+    # Gia tri vot xa dai -> moi (OOD).
+    adapter._record_surprise(5.0)
+    assert adapter.is_novel(k=3.0) is True
+
+
+def test_novelty_unavailable_before_calibration_and_after_reset():
+    _, adapter = make_adapter()
+    assert adapter.is_novel() is None
+    adapter._record_surprise(0.3)
+    # Van chua du `calibration_min_samples`.
+    assert adapter.is_novel() is None
+    for value in [0.1, 0.2, 0.1, 0.2, 0.1, 0.2, 0.1, 0.2]:
+        adapter._record_surprise(value)
+    assert adapter.is_novel() is not None
+    adapter.reset()
+    assert adapter.latest_surprise() is None
+    assert adapter.is_novel() is None
+
+
+def test_novelty_history_is_bounded():
+    _, adapter = make_adapter()
+    adapter.calibration_window = 4
+    for i in range(10):
+        adapter._record_surprise(float(i))
+    assert len(adapter._surprise_history) == 4
+    assert adapter._surprise_history == [6.0, 7.0, 8.0, 9.0]
