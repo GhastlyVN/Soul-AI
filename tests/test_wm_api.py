@@ -221,6 +221,15 @@ def test_latent_surprise_is_kl_between_posterior_and_prior():
         adapter.latent_surprise()
 
 
+def test_latent_surprise_does_not_leak_across_terminal_observe():
+    _, adapter = make_adapter()
+    adapter.observe({'x': 1.0}, 0, 0.0, False)
+    # Leave the first transition's signal pending, then finish the episode.
+    adapter.observe({'x': 2.0}, 0, 0.0, True)
+    with pytest.raises(RuntimeError, match='non-terminal observe'):
+        adapter.latent_surprise()
+
+
 def test_latent_surprise_unavailable_after_reset_and_terminal_step():
     soul, adapter = make_adapter()
     with pytest.raises(RuntimeError):
