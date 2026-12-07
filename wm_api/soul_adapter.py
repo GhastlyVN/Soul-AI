@@ -87,6 +87,9 @@ class SoulAdapter(WorldModel):
 
     def observe(self, obs: Any, action: int, reward: float,
                 done: bool) -> None:
+        # A pending KL belongs only to the immediately preceding observation.
+        # Clear it before every transition so a terminal step cannot expose stale data.
+        self._pending_latent_surprise = None
         encoded_action = self._encode_action(action)
         encoded_obs = self.soul._encode_observation(obs)
         current_h = self._wm_h if self._wm_h is not None else self.soul._h
