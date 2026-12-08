@@ -100,6 +100,11 @@ class ModelConfig:
     # hanh vi cu). Dung cho bai co hanh dong roi rac: policy hoc truc tiep
     # tu hanh dong da ghi, khong cho doi actor-critic tuong tuong.
     bc_weight: float = 0.0
+    # False = reward/continue heads nhan (h, z) nhu cu. True = them goal_dim
+    # vao dau vao, giong Dreamer: reward va continue cung dieu kien len muc
+    # tieu, khong chi value. Checkpoint cu mac dinh False; doi default chi
+    # sau khi gate do trong docs/SOUL_ROADMAP.md.
+    goal_conditioned_heads: bool = False
 
     def __post_init__(self):
         for name, value in (('action_dim', self.action_dim),
@@ -166,6 +171,8 @@ class ModelConfig:
                 or not math.isfinite(self.bc_weight)
                 or self.bc_weight < 0):
             raise ValueError('bc_weight must be a non-negative finite number')
+        if not isinstance(self.goal_conditioned_heads, bool):
+            raise ValueError('goal_conditioned_heads must be a boolean')
 
 
 @dataclass

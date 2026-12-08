@@ -340,6 +340,31 @@ JSON: `results/two_hot_seed2.json`.
 
 ---
 
+## Pre-registered: goal-conditioned reward/continue heads (item G)
+
+**Locked before any A/B run.** Code only adds an option; the default stays off.
+
+- Config: `ModelConfig.goal_conditioned_heads` (default `False`). `True` adds
+  the `goal_dim` vector to the input of `RewardHead` and `ContinueHead`, so the
+  reward and continuation predictions depend on the goal, as value already does.
+- Base arm: `goal_conditioned_heads=False` (current behaviour).
+- Variant arm: `goal_conditioned_heads=True`.
+- Paired shared-weights training: every parameter except `reward_head.*` and
+  `continue_head.*` is copied base -> variant; both arms train in lockstep.
+- Train seeds: **2 and 3**, 100 episodes each, `scripts/experiment_goal_conditioned.py`.
+- Eval block: **11200-11219** (20 episodes), fresh; not used by any smoke run.
+  Smoke may only use 10800-10801.
+- Primary metric: paired eval return under the default planner
+  (`plan_value_weight=0`), bootstrap 95% lower bound **strictly > 0**
+  (rng seed 7, 2000 resamples, sorted lower index 49).
+- Guard: no train regression — variant last-20 train mean must be >= base.
+- Secondary: deterministic policy return (reported, not gating).
+- **Adopt only if BOTH seeds pass both the primary gate and the guard.** If any
+  seed fails, keep `goal_conditioned_heads=False` and record the measured
+  failure. No re-run on the same eval block.
+
+---
+
 ## Tier 1 / 2 (after the floor question)
 
 Each of these gets its own pre-registered block and a doc section before any

@@ -369,8 +369,13 @@ class Soul:
             z_b = z.expand(cand.shape[0], -1)
             h_next, _, _ = self.model.dynamics.step(h_b, z_b, cand)
             pred_state = z_b + self.model.action_effect_head(h_next, z_b, cand)
-            scores = (self.model.reward_head(h_next, pred_state)
-                      - 0.05 * cand.square().mean(-1))
+            if self.model.reward_head.goal_dim > 0:
+                scores = (self.model.reward_head(
+                    h_next, pred_state, g.expand(cand.shape[0], -1))
+                    - 0.05 * cand.square().mean(-1))
+            else:
+                scores = (self.model.reward_head(h_next, pred_state)
+                          - 0.05 * cand.square().mean(-1))
             value_weight = float(self.cfg.model.plan_value_weight)
             if value_weight > 0.0:
                 # Add the learned continuation value so the planner can prefer
@@ -392,8 +397,12 @@ class Soul:
                 h_roll = h_next[top]
                 z_roll = pred_state[top]
                 goal_roll = g.expand(k, -1)
-                roll = (self.model.reward_head(h_roll, z_roll)
-                        - 0.05 * cand[top].square().mean(-1))
+                if self.model.reward_head.goal_dim > 0:
+                    roll = (self.model.reward_head(h_roll, z_roll, goal_roll)
+                            - 0.05 * cand[top].square().mean(-1))
+                else:
+                    roll = (self.model.reward_head(h_roll, z_roll)
+                            - 0.05 * cand[top].square().mean(-1))
                 discount = gamma
                 for _ in range(horizon - 1):
                     mean_r, logstd_r, logits_r = self.model.policy_head(
@@ -408,9 +417,14 @@ class Soul:
                                                             a_roll)
                     z_roll = z_roll + self.model.action_effect_head(
                         h_roll, z_roll, a_roll)
-                    roll = roll + discount * (
-                        self.model.reward_head(h_roll, z_roll)
-                        - 0.05 * a_roll.square().mean(-1))
+                    if self.model.reward_head.goal_dim > 0:
+                        roll = roll + discount * (
+                            self.model.reward_head(h_roll, z_roll, goal_roll)
+                            - 0.05 * a_roll.square().mean(-1))
+                    else:
+                        roll = roll + discount * (
+                            self.model.reward_head(h_roll, z_roll)
+                            - 0.05 * a_roll.square().mean(-1))
                     discount = discount * gamma
                 if value_weight > 0.0:
                     roll = roll + value_weight * discount * (

@@ -1125,6 +1125,70 @@ class RewardLossTests(unittest.TestCase):
             F.huber_loss = original
 
         self.assertIn(1.0, seen)
+
+
+class GoalConditionedHeadsTests(unittest.TestCase):
+    def _cfg(self, enabled):
+        cfg = Config()
+        cfg.obs.max_features = 4
+        cfg.obs.text_buckets = 4
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 4
+        cfg.model.goal_conditioned_heads = enabled
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 3
+        return cfg
+
+    def test_default_is_off_and_round_trips(self):
+        self.assertFalse(ModelConfig().goal_conditioned_heads)
+        with self.assertRaisesRegex(ValueError, 'goal_conditioned_heads'):
+            ModelConfig(goal_conditioned_heads='yes')
+        cfg = self._cfg(True)
+        restored = Config.from_dict(cfg.to_dict())
+        self.assertTrue(restored.model.goal_conditioned_heads)
+        self.assertEqual(Soul(cfg).model.reward_head.goal_dim, 4)
+
+    def test_goal_changes_output_and_is_required(self):
+        import torch
+
+        cfg = self._cfg(True)
+        soul = Soul(cfg)
+        h = torch.zeros(1, cfg.model.hidden_dim)
+        z = torch.zeros(1, cfg.model.latent_dim)
+        with self.assertRaisesRegex(ValueError, 'goal required'):
+            soul.model.reward_head(h, z)
+        with self.assertRaisesRegex(ValueError, 'goal required'):
+            soul.model.continue_head(h, z)
+        a = soul.model.reward_head(h, z, torch.tensor([[1.0, 0.0, 0.0, 0.0]]))
+        b = soul.model.reward_head(h, z, torch.tensor([[0.0, 1.0, 0.0, 0.0]]))
+        self.assertEqual(a.shape, (1,))
+        self.assertNotEqual(float(a), float(b))
+
+    def test_trainer_passes_goal_when_enabled(self):
+        import numpy as np
+
+        cfg = self._cfg(True)
+        soul = Soul(cfg)
+        rng = np.random.default_rng(7)
+        seq = cfg.train.seq_len
+        batch = {
+            'values': rng.normal(size=(2, seq + 1, cfg.obs.max_features)).astype(np.float32),
+            'masks': np.ones((2, seq + 1, cfg.obs.max_features), np.float32),
+            'texts': np.zeros((2, seq + 1, cfg.obs.text_buckets), np.float32),
+            'actions': rng.normal(size=(2, seq, cfg.model.action_dim)).astype(np.float32),
+            'rewards': rng.normal(size=(2, seq)).astype(np.float32),
+            'continues': np.ones((2, seq), np.float32),
+            'goals': rng.normal(size=(2, seq, cfg.model.goal_dim)).astype(np.float32),
+            'valid': np.ones((2, seq), np.float32),
+        }
+        losses = soul.trainer.update(batch)
+        self.assertTrue(np.isfinite(losses['reward']))
+        self.assertTrue(np.isfinite(losses['continue']))
+
+
 class RewardStatsGuardTests(unittest.TestCase):
     def test_collapsed_reward_scale_does_not_explode_the_target(self):
         import numpy as np

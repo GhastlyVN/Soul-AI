@@ -337,3 +337,11 @@ ollout and 	rain in
   -343, paired -281, lower -362). Value loss 4x higher (82 vs 20). The
   categorical head is harder to optimize at this model scale / data volume.
   Decision: keep two_hot_bins=0 default. JSON: results/two_hot_seed2.json.
+- 2026-12-08 - Pre-register goal-conditioned reward/continue heads (item G,
+  roadmap). Code adds `ModelConfig.goal_conditioned_heads` (default False) and
+  passes the goal to `RewardHead`/`ContinueHead` in the trainer, imagination
+  and planner only when enabled. Locked protocol: paired shared-weights training
+  on seeds 2 and 3, eval block 11200-11219, primary paired eval return
+  (planner w=0) bootstrap lower > 0 plus no train regression; adopt only if both
+  seeds pass. Script: scripts/experiment_goal_conditioned.py. Default unchanged
+  pending the measured result.

@@ -301,11 +301,16 @@ class Decoder(nn.Module):
 
 
 class RewardHead(nn.Module):
-    def __init__(self, hidden, latent):
+    def __init__(self, hidden, latent, goal_dim=0):
         super().__init__()
-        self.net = mlp([hidden + latent, hidden, 1])
+        self.goal_dim = goal_dim
+        self.net = mlp([hidden + latent + goal_dim, hidden, 1])
 
-    def forward(self, h, z):
+    def forward(self, h, z, goal=None):
+        if self.goal_dim > 0:
+            if goal is None:
+                raise ValueError('goal required when goal_conditioned_heads=True')
+            return self.net(torch.cat([h, z, goal], dim=-1)).squeeze(-1)
         return self.net(torch.cat([h, z], dim=-1)).squeeze(-1)
 
 
@@ -313,11 +318,16 @@ class ContinueHead(nn.Module):
     """Chuoi con hay da ket thuc. Cho phep mo hinh hoc ranh gioi giua
     cac su kien, nen biet duoc phai nho lau bao lau."""
 
-    def __init__(self, hidden, latent):
+    def __init__(self, hidden, latent, goal_dim=0):
         super().__init__()
-        self.net = mlp([hidden + latent, hidden, 1])
+        self.goal_dim = goal_dim
+        self.net = mlp([hidden + latent + goal_dim, hidden, 1])
 
-    def forward(self, h, z):
+    def forward(self, h, z, goal=None):
+        if self.goal_dim > 0:
+            if goal is None:
+                raise ValueError('goal required when goal_conditioned_heads=True')
+            return self.net(torch.cat([h, z, goal], dim=-1)).squeeze(-1)
         return self.net(torch.cat([h, z], dim=-1)).squeeze(-1)
 
 
@@ -479,8 +489,12 @@ class SoulModel(nn.Module):
         self.decoder = Decoder(m.hidden_dim, m.latent_dim,
                                cfg.obs.max_features, cfg.obs.max_features,
                                cfg.obs.text_buckets)
-        self.reward_head = RewardHead(m.hidden_dim, m.latent_dim)
-        self.continue_head = ContinueHead(m.hidden_dim, m.latent_dim)
+        self.reward_head = RewardHead(
+            m.hidden_dim, m.latent_dim,
+            self.goal_dim if m.goal_conditioned_heads else 0)
+        self.continue_head = ContinueHead(
+            m.hidden_dim, m.latent_dim,
+            self.goal_dim if m.goal_conditioned_heads else 0)
         self.action_effect_head = ActionEffectHead(m.hidden_dim, m.latent_dim,
                                                  m.action_dim)
         self.policy_head = PolicyHead(m.hidden_dim, m.latent_dim, m.action_dim,
