@@ -87,6 +87,14 @@ def make_souls(seed):
             if name in shared_state:
                 param.data.copy_(shared_state[name])
 
+    # Guard against a silently invalid A/B (item F shipped one once).
+    for name, param in variant.model.named_parameters():
+        if name in shared_state:
+            assert torch.equal(param.data, shared_state[name]), name
+    assert variant.model.reward_head.goal_dim == 4
+    assert variant.model.continue_head.goal_dim == 4
+    assert base.model.reward_head.goal_dim == 0
+
     return base, variant
 
 
