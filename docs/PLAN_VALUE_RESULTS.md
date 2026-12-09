@@ -730,9 +730,10 @@ Confirmed on `9860-9879`: planner -87.17 → -69.01, paired **+18.16**, lower
 also acts near LQR on `9700-9709` (fitted controller -36.17; LQR -36.55),
 matching the seed-2 diagnostic. Two training seeds now pass the pre-registered
 gate on tuning and confirmation blocks, so `plan_value_weight=2.0` is the
-measured-better training setting. The library default stays `0.0` for backward
-compatibility until a maintainer chooses to flip it; every result here sets the
-weight explicitly.
+measured-better training setting. The library default stayed `0.0` for backward
+compatibility until the fourth training seed (seed 5) also passed; on
+2026-12-09 the `ModelConfig` default was flipped to `2.0` (checkpoints keep
+their saved value, every experiment still sets the weight explicitly).
 
 ## Paired checkpoints on a fresh block (pre-registered)
 

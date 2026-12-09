@@ -353,3 +353,9 @@ ollout and 	rain in
   -4.03). Decision: keep goal_conditioned_heads=False; the opt-in feature and
   its tests stay, no default changed. JSONs: results/goal_conditioned_seed2.json,
   results/goal_conditioned_seed3.json.
+- 2026-12-09 - Train-time plan value term is now the default:
+  `ModelConfig.plan_value_weight` 0.0 -> 2.0. Measured on four training seeds
+  (2-5) with paired, pre-registered fresh blocks: planner-w0 gains
+  +37.99/+9.51/+27.72/+44.16 with positive 95% lower bounds, and train last-20
+  return did not regress. Saved checkpoints keep their stored value;
+  experiment scripts still set the weight explicitly. Test updated.

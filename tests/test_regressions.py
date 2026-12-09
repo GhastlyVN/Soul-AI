@@ -1697,7 +1697,7 @@ class PlanValueBootstrapTests(unittest.TestCase):
         return Soul(cfg)
 
     def test_plan_value_weight_is_validated(self):
-        self.assertEqual(ModelConfig().plan_value_weight, 0.0)
+        self.assertEqual(ModelConfig().plan_value_weight, 2.0)
         for value in (-0.1, float('nan'), float('inf'), True):
             with self.subTest(value=value):
                 with self.assertRaisesRegex(ValueError, 'plan_value_weight'):
