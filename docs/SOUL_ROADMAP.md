@@ -399,6 +399,28 @@ code lands.
    (I): the actual product milestone. Gate on real MiniCraft return versus the
    hand-written skill, not on Pendulum.
 
+## Pre-registered: categorical latent (item M)
+
+**Locked before any A/B run.** Code only adds an option; the default stays
+continuous. Item G failed, so this is the next brain item.
+
+- Config: `ModelConfig.latent_kind` (`"gaussian"` default; `"categorical"`
+  splits the latent into groups of categorical variables, sampled with the
+  straight-through estimator; prior, posterior and dynamics share the layout).
+- Base arm: `latent_kind="gaussian"`. Variant arm: `latent_kind="categorical"`.
+- Train seeds: **2 and 3**, 100 episodes, paired shared-weights protocol as in
+  item G (`scripts/experiment_categorical_latent.py`).
+- Eval block: **11300-11319** (20 episodes), fresh; not used by any smoke run.
+  Smoke may only use 10800-10801.
+- Primary gate: open-loop reconstruction NLL improves at H=1 **and** does not
+  worsen at H=20 (paired bootstrap lower bound > 0 at both horizons), on both
+  seeds.
+- Guard: no train regression — variant last-20 train mean must be >= base.
+- Secondary: deterministic policy return (reported, not gating).
+- **Adopt only if BOTH seeds pass both horizons and the guard.** If any seed
+  fails, keep `latent_kind="gaussian"` and record it. No re-run on the same
+  eval block.
+
 ## Explicit do-not-do
 
 - Do not chase position feedback on Pendulum; it is saturated.
