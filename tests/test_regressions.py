@@ -797,6 +797,7 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         cfg.model.action_dim = 3
         cfg.model.discrete_dim = 3
         cfg.model.plan_samples = 3
+        cfg.model.plan_value_weight = 0.0  # isolate the recency tie-breaker
         cfg.train.batch_size = 2
         cfg.train.seq_len = 4
         soul = Soul(cfg)
@@ -828,6 +829,7 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         cfg.model.action_dim = 3
         cfg.model.discrete_dim = 3
         cfg.model.plan_samples = 3
+        cfg.model.plan_value_weight = 0.0  # isolate the recency tie-breaker
         cfg.train.batch_size = 2
         cfg.train.seq_len = 4
         soul = Soul(cfg)
@@ -857,6 +859,7 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         cfg.model.discrete_dim = 3
         cfg.model.plan_samples = 3
         cfg.model.action_repeat_penalty = 0.0
+        cfg.model.plan_value_weight = 0.0  # isolate the recency tie-breaker
         cfg.train.batch_size = 2
         cfg.train.seq_len = 4
         soul = Soul(cfg)
@@ -1692,6 +1695,7 @@ class PlanValueBootstrapTests(unittest.TestCase):
         cfg.model.discrete_dim = 0
         cfg.model.goal_dim = 2
         cfg.model.plan_samples = 4
+        cfg.model.plan_value_weight = 0.0  # each value test sets its own weight
         cfg.train.batch_size = 2
         cfg.train.seq_len = 4
         return Soul(cfg)
