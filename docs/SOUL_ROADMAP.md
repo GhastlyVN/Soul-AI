@@ -363,6 +363,26 @@ JSON: `results/two_hot_seed2.json`.
   seed fails, keep `goal_conditioned_heads=False` and record the measured
   failure. No re-run on the same eval block.
 
+### Item G result: FAILED on both seeds
+
+`scripts/experiment_goal_conditioned.py`, 100 paired train episodes, eval
+11200-11219, bootstrap seed 7.
+
+| seed | train last-20 base → var | planner w=0 base → var | paired diff (lower 95) | deterministic diff (lower 95) |
+|------|--------------------------|------------------------|------------------------|-------------------------------|
+| 2 | -41.72 → -40.98 (guard pass) | -54.01 → -55.65 | **-1.64 (-3.50)** | -3.94 (-6.64) |
+| 3 | -58.42 → -63.09 (guard **fail**, -4.67) | -61.16 → -66.07 | **-4.91 (-8.30)** | -2.49 (-4.03) |
+
+Gates:
+- Primary (planner w=0 lower > 0): **FAIL on both seeds** (seed 2 -3.50,
+  seed 3 -8.30).
+- No train regression: seed 2 passes (+0.74), seed 3 **fails** (-4.67).
+
+Goal-conditioning the reward/continue heads did not help and slightly hurt
+the default-planner rollout. **Decision**: keep `goal_conditioned_heads=False`.
+The option and its tests stay in the code (opt-in), no default changed.
+JSONs: `results/goal_conditioned_seed2.json`, `results/goal_conditioned_seed3.json`.
+
 ---
 
 ## Tier 1 / 2 (after the floor question)

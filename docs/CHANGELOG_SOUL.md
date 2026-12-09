@@ -345,3 +345,11 @@ ollout and 	rain in
   (planner w=0) bootstrap lower > 0 plus no train regression; adopt only if both
   seeds pass. Script: scripts/experiment_goal_conditioned.py. Default unchanged
   pending the measured result.
+- 2026-12-08 - Goal-conditioned reward/continue heads (item G) FAILED on both
+  seeds. Seed 2: train -41.72 -> -40.98 (guard pass) but eval planner w=0
+  -54.01 -> -55.65 (paired -1.64, lower -3.50) and deterministic -3.94 (lower
+  -6.64). Seed 3: train regressed -58.42 -> -63.09 (-4.67), eval planner
+  -61.16 -> -66.07 (paired -4.91, lower -8.30), deterministic -2.49 (lower
+  -4.03). Decision: keep goal_conditioned_heads=False; the opt-in feature and
+  its tests stay, no default changed. JSONs: results/goal_conditioned_seed2.json,
+  results/goal_conditioned_seed3.json.
