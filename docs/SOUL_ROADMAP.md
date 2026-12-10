@@ -558,6 +558,23 @@ transfers when the same learner then sees T_tools demos.
   on this learner/objective does not transfer, close this variant.
 - Limits: one seed, one block, mixed replay (not staged forgetting control).
 
+### Result: curriculum T_wood -> T_tools - FAIL (no transfer)
+
+Block 1420-1439, seed 0, 240 train seeds each stage.
+
+| arm | stage1 BC | stage2 BC | success (random) | reward | target |
+|---|---:|---:|---:|---:|---:|
+| A control (T_tools only) | - | 2.147 -> 1.030 | 0/20 (2/20) | -0.590 | 0.00 |
+| B curriculum (T_wood then T_tools) | 2.059 -> 0.329 | 2.869 -> 0.942 | 0/20 (2/20) | -1.160 | 0.00 |
+
+Paired B vs A: success 0.00 (lower 0.00, 0 wins), reward -0.570
+(lower -1.135), target 0.00. Wood count rose noisily (+11.45, lower
+-19.95) - stage 1 did teach wood harvesting (BC 0.33) and left that reflex,
+but it did not produce stone_pickaxe and made reward worse.
+
+Decision: close this mixed-replay curriculum variant for this learner/objective.
+Transfer of the wood subskill did not compose into T_tools control.
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)
