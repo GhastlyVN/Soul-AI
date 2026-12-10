@@ -28,7 +28,7 @@ Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
 | F | Reward/value use MSE instead of symlog + two-hot | **Real, deferred** | Changes head output shape and checkpoint format, needs full retrain. Own pre-registered track. |
 | G | Reward/continue are not goal-conditioned | **Real, deferred** | Checkpoint format + retrain, same reason as F. |
 | H | Grid observation is flattened into 256 slots | **Real for MiniCraft, deferred** | Needs a spatial encoder and its own benchmark; not a Pendulum change. |
-| I | The brain never controls MiniCraft | **Highest-value gap, separate track** | Imitation measured (below): weakly better than random, ceiling ~15-30%. Reward-driven A/B pre-registered below; exploration still open. |
+| I | The brain never controls MiniCraft | **Measured, capped by the benchmark** | Imitation 15-30% (four blocks). Imagined actor-critic: no effect at `w_policy=1`, destructive at 1000. Next step changes the benchmark/data (navigation, exploration). |
 | J | Memory/skills are heuristic and not trained | Deferred | Needs an architecture decision before code. |
 | K | No exploration / calibrated OOD | Deferred | Needs a calibrated `surprise` first. |
 | L | Single checkpoint / single environment | Acknowledged | Multi-seed holdout blocks already used; multi-env is Tier 3. |
@@ -378,6 +378,32 @@ being untestable at this scale. This tests that explanation once.
   phase 2.
 - If this fails, close the imagined-actor line for this observation contract;
   do not reuse `1320-1339` and do not sweep `w_policy` on eval blocks.
+
+### Result: scaled actor (phase 2b) — worse, line closed
+
+Fresh block `1320-1339`, seed 0, same demos, 3000 updates.
+
+| arm | success | reward | wood | BC loss first20 → last20 |
+|---|---:|---:|---:|---|
+| A: BC-only | **0.20** | -1.205 | 1.00 | 2.06 → 0.33 |
+| C: BC + actor `w_policy=1000` | 0.00 | -1.760 | 0.00 | 2.13 → **10.81** |
+
+Paired C vs A: success `-0.20` (lower `-0.40`, 0/20 wins), reward `-0.555`
+(lower `-1.16`), wood `-1.00` (lower `-2.00`). JSONs:
+`results/minicraft_bc_seed0_1320.json`, `results/minicraft_rl1k_seed0_1320.json`,
+`results/minicraft_rl1k_vs_bc_1320.json`.
+
+The failure is not subtle at the loss level: the scaled actor term overwhelms
+BC, BC loss rises 33x, and the deployed policy drops to 0/20. Combined with
+phase 2 (no effect at `w_policy=1`), the imagined actor-critic carries no
+usable signal for this benchmark at either scale: too weak to matter at the
+default, destructive when amplified.
+
+Decision: **close the imagined actor-critic line** for this observation
+contract. Keep `w_policy=0`/`w_value=0` as the harness default. Do not sweep
+`w_policy` on eval blocks and do not reuse `1300-1319`/`1320-1339`. The next
+MiniCraft step must change the benchmark or the data (navigation, exploration
+reward, longer horizons) and needs a new pre-registration.
 
 ---
 
