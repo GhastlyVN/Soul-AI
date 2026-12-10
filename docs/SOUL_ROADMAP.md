@@ -506,6 +506,33 @@ axis, model size, with the same fixed reading.
   do not keep scaling.
 - Limits: single train seed, one block consumed, one capacity point only.
 
+### Result: capacity helps the fit but not control; line closed
+
+Fresh block `1400-1419`, `T_tools`, 9000 updates, hidden 128 / latent 32.
+
+| `T_tools` | 3000 upd, 64/16 | 9000 upd, 64/16 | 9000 upd, 128/32 |
+|---|---:|---:|---:|
+| BC loss first20 → last20 | 2.147 → 1.03 | 2.147 → 0.86 | 2.088 → **0.673** |
+| brain success | 0/20 | 1/20 | 0/20 |
+| random success | 4/20 | 0/20 | **2/20** |
+| brain reward (random) | -0.175 (+1.045) | -0.76 | +0.380 (+0.655) |
+| gate lower 95 | -0.40 | -0.15 | -0.25 |
+
+Honest note on the reading: the pre-registered bands were `<= 0.6` and
+`> 0.8`; `0.673` fell in the undefined gap. The measured behaviour is
+unambiguous anyway: capacity clearly improves the fit (`0.86 -> 0.673`) but
+deployment is still 0/20 against a random baseline of 2/20. So it is "fit
+without control" for this learner, not a capacity wall, and still far from
+`T_wood`'s `0.33`.
+
+Decision: close the MiniCraft imitation/control line for this learner and
+observation contract. Compute (3x) and capacity (4x parameters) each improve
+the training fit by a similar small amount and neither produces control.
+Further work needs a real architectural/objective change (sequence-level
+imitation, reward-driven control with environment steps) or a benchmark built
+for the 7x7 observer, with a new pre-registration. Blocks `1340-1419` are
+consumed; do not keep scaling this learner on new blocks.
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)

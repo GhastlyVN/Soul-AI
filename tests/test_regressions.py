@@ -2069,6 +2069,19 @@ class BehaviourCloningTests(unittest.TestCase):
         self.assertTrue(any(action != 0 for action in labels))
         self.assertEqual(sum(rolled["label_counts"]), 3)
 
+    def test_task_argument_reaches_success_key_and_target_metric(self):
+        from scripts.experiment_minicraft_control import TARGET_ITEM, run_episode
+
+        self.assertEqual(set(TARGET_ITEM), {"T_wood", "T_tools", "T_iron"})
+        # The random arm needs no model. This guards the task plumbing: the
+        # success key and the target-item metric must follow `--task` instead
+        # of raising KeyError on a hard-coded T_wood.
+        row = run_episode(None, "random", 1360, max_ticks=5, task="T_iron")
+        self.assertEqual(row["seed"], 1360)
+        self.assertIn("target", row)
+        self.assertEqual(row["target"], 0)
+        self.assertEqual(row["wood"], 0)
+
     def test_bc_learns_a_constant_discrete_action(self):
         import torch
 
