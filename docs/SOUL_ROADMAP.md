@@ -405,6 +405,26 @@ contract. Keep `w_policy=0`/`w_value=0` as the harness default. Do not sweep
 MiniCraft step must change the benchmark or the data (navigation, exploration
 reward, longer horizons) and needs a new pre-registration.
 
+### Pre-registered: cross-task check on `T_tools` and `T_iron`
+
+Every measurement so far is `T_wood`, where the expert is a 5-9 tick harvest
+reflex. `T_tools` (stone pickaxe) and `T_iron` (iron ore) require crafting and
+longer sequences (expert 16-17 and 20-22 ticks on the seeds checked), so
+cloning them tests whether the brain can follow a longer demonstration at all.
+
+- Harness: `--task` added (default `T_wood` unchanged). Each episode now also
+  records `target`, the inventory count of the task item
+  (`wood` / `stone_pickaxe` / `iron`); `wood` stays for continuity.
+- Task A: `T_tools`, eval block **`1340-1359` (fresh)**, `seed=0`, 3000
+  updates, BC-only defaults (`bc_weight=1.0`, `w_policy=w_value=0`).
+- Task B: `T_iron`, eval block **`1360-1379` (fresh)**, same settings.
+- Data: 400 privileged expert episodes per task, train seeds `0-399`, stop at
+  first success, no padding; same as the imitation line.
+- Primary gate per task: brain vs seeded random success lower 95 `> 0`.
+- Secondary: mean reward and task-target count, same rule.
+- Limits: single train seed, imitation, two blocks consumed by this check. A
+  pass means the pipeline can clone longer demos, not autonomous control.
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)

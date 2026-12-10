@@ -1,6 +1,7 @@
 """First closed-loop check that the learned brain controls MiniCraft.
 
-Pipeline: collect T_wood expert trajectories on train seeds, fit the Soul
+Pipeline: collect expert trajectories on train seeds (`--task` selects
+T_wood, T_tools or T_iron), fit the Soul
 encoder/RSSM and clone the expert into the discrete policy head, then let the
 policy alone drive MiniCraft on fresh dev seeds. Optional DAgger rounds relabel
 the states the current policy visits with the privileged expert, which targets
@@ -37,6 +38,7 @@ from soul.soul import Soul
 
 TASK = "T_wood"
 ACTIONS = 9
+TARGET_ITEM = {"T_wood": "wood", "T_tools": "stone_pickaxe", "T_iron": "iron"}
 
 
 def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
@@ -66,7 +68,8 @@ def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
     return cfg
 
 
-def collect_expert(soul: Soul, seeds, max_ticks=300) -> list[dict]:
+def collect_expert(soul: Soul, seeds, max_ticks=300,
+                   task: str = TASK) -> list[dict]:
     """Run the privileged T_wood expert and return raw trajectories.
 
     Stops at the first T_wood success. Padding an episode with the expert's
@@ -74,7 +77,7 @@ def collect_expert(soul: Soul, seeds, max_ticks=300) -> list[dict]:
     are instead skipped when replay is built. Every observation is encoded
     once to build the feature schema before episodes are added to replay.
     """
-    expert = MiniCraftExpert(TASK)
+    expert = MiniCraftExpert(task)
     safety = MiniCraftSafetyController()
     trajectories = []
     for seed in seeds:
@@ -98,7 +101,7 @@ def collect_expert(soul: Soul, seeds, max_ticks=300) -> list[dict]:
                 "blocked": bool(decision.blocked),
             })
             obs = next_obs
-            success = bool(info["task_success"][TASK])
+            success = bool(info["task_success"][task])
             if success:
                 rows[-1]["done"] = True
                 break
@@ -112,7 +115,7 @@ def collect_expert(soul: Soul, seeds, max_ticks=300) -> list[dict]:
 
 
 def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
-                   max_steps=120) -> dict:
+                   max_steps=120, task: str = TASK) -> dict:
     """Roll the current policy and label every visited state with the expert.
 
     Replay convention kept from ``collect_expert``: ``rows[t]["obs"]`` is
@@ -120,7 +123,7 @@ def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
     The trainer's one-step shift then pairs ``h(O_{t+1})`` with the expert
     action at ``O_{t+1}``, which is ``rows[t + 1]["action"]``.
     """
-    expert = MiniCraftExpert(TASK)
+    expert = MiniCraftExpert(task)
     safety = MiniCraftSafetyController()
     trajectories = []
     label_counts = [0] * ACTIONS
@@ -154,7 +157,7 @@ def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
             soul.observe(next_obs, onehot, float(reward),
                          bool(done or truncated), record=False)
             obs = next_obs
-            success = bool(info["task_success"][TASK])
+            success = bool(info["task_success"][task])
             if success:
                 rows[-1]["done"] = True
                 break
@@ -212,7 +215,7 @@ def train(soul: Soul, updates: int) -> dict:
 
 
 def run_episode(soul, arm: str, seed: int, max_ticks: int,
-                expert=None) -> dict:
+                expert=None, task: str = TASK) -> dict:
     env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
     safety = MiniCraftSafetyController()
     rng = np.random.default_rng(int(seed) * 7919 + 17)
@@ -241,7 +244,7 @@ def run_episode(soul, arm: str, seed: int, max_ticks: int,
         next_obs, reward, done, info = env.step(applied)
         total_reward += float(reward)
         steps += 1
-        success = bool(info.get("task_success", {}).get(TASK, False))
+        success = bool(info.get("task_success", {}).get(task, False))
         if arm == "brain":
             onehot = np.eye(ACTIONS, dtype=np.float32)[applied]
             soul.observe(next_obs, onehot, float(reward), done,
@@ -256,6 +259,7 @@ def run_episode(soul, arm: str, seed: int, max_ticks: int,
         "success": success,
         "reward": total_reward,
         "wood": int(env.inventory["wood"]),
+        "target": int(env.inventory[TARGET_ITEM[task]]),
         "steps": steps,
         "death": bool(info.get("death", False)),
         "safety_blocks": blocks,
@@ -274,7 +278,10 @@ def bootstrap_lower(diff, draws: int = 2000) -> float:
 
 def compare(name: str, base: list[dict], variant: list[dict]) -> dict:
     out = {"name": name}
-    for key in ("success", "reward", "wood"):
+    for key in ("success", "reward", "wood", "target"):
+        # Older evidence files predate the task-specific `target` field.
+        if key not in base[0] or key not in variant[0]:
+            continue
         a = np.asarray([row[key] for row in base], dtype=np.float64)
         b = np.asarray([row[key] for row in variant], dtype=np.float64)
         diff = b - a
@@ -295,6 +302,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--train-seed-start", type=int, default=0)
     ap.add_argument("--train-seed-count", type=int, default=240)
+    ap.add_argument("--task", default=TASK, choices=sorted(TARGET_ITEM),
+                    help="MiniCraft benchmark task (default T_wood)")
     ap.add_argument("--eval-seed-start", type=int, required=True,
                     help="fresh, pre-registered dev block start (1000..1999)")
     ap.add_argument("--eval-seed-count", type=int, default=20)
@@ -355,7 +364,8 @@ def main():
                             args.eval_seed_start + args.eval_seed_count))
 
     started = time.perf_counter()
-    trajectories = collect_expert(soul, train_seeds, max_ticks=args.max_ticks)
+    trajectories = collect_expert(soul, train_seeds, max_ticks=args.max_ticks,
+                                  task=args.task)
     collected = sum(len(t["rows"]) for t in trajectories)
     expert_train_success = float(np.mean([t["success"] for t in trajectories]))
     print(f"[collect] {len(trajectories)} episodes, {collected} transitions, "
@@ -380,7 +390,8 @@ def main():
         start = args.dagger_seed_start + round_index * args.dagger_episodes
         seeds = range(start, start + args.dagger_episodes)
         rolled = collect_dagger(soul, seeds, max_ticks=args.max_ticks,
-                                max_steps=args.dagger_max_steps)
+                                max_steps=args.dagger_max_steps,
+                                task=args.task)
         added, skipped = episodes_from_trajectories(
             soul, rolled["trajectories"])
         for action, count in enumerate(rolled["label_counts"]):
@@ -405,15 +416,17 @@ def main():
               f"labelled transitions, added {added} (skipped {skipped}), "
               f"bc {round_train['bc_last20_mean']:.3f}", flush=True)
 
-    expert = MiniCraftExpert(TASK)
+    expert = MiniCraftExpert(args.task)
     arms = {"random": [], "expert": [], "brain": []}
     for seed in eval_seeds:
         for arm in arms:
             arms[arm].append(run_episode(
-                soul, arm, seed, args.max_ticks, expert=expert))
+                soul, arm, seed, args.max_ticks, expert=expert,
+                task=args.task))
         last = arms["brain"][-1]
         print(f"[eval] seed {seed}: brain success={last['success']} "
-              f"reward={last['reward']:.2f} wood={last['wood']}", flush=True)
+              f"reward={last['reward']:.2f} wood={last['wood']} "
+              f"target={last['target']}", flush=True)
 
     brain_vs_random = compare("brain_vs_random", arms["random"], arms["brain"])
     expert_vs_random = compare("expert_vs_random", arms["random"], arms["expert"])
@@ -433,7 +446,8 @@ def main():
         "status": "EXPLORATORY_SINGLE_TRAIN_SEED",
         "verdict": verdict,
         "protocol": {
-            "task": TASK,
+            "task": args.task,
+            "target_item": TARGET_ITEM[args.task],
             "train_seeds": train_seeds,
             "eval_seeds": eval_seeds,
             "max_ticks": args.max_ticks,
@@ -445,7 +459,8 @@ def main():
             "entropy_weight": args.entropy_weight,
             "policy_lr": args.policy_lr,
             "control": "policy argmax, deterministic, no planner",
-            "data_policy": "privileged T_wood expert, stop at first success, no padding",
+            "data_policy": "privileged %s expert, stop at first success, "
+                           "no padding" % args.task,
             "eval_policy": "all arms stop at first success",
             "bootstrap": "rng=7, 2000 draws, sorted lower index 49",
             "primary_gate": "brain_vs_random success lower > 0",
