@@ -313,6 +313,10 @@ def main():
     ap.add_argument("--dagger-max-steps", type=int, default=120)
     ap.add_argument("--dagger-seed-start", type=int, default=400)
     ap.add_argument("--dagger-updates", type=int, default=1500)
+    ap.add_argument("--stage1-task", default=None, choices=sorted(TARGET_ITEM),
+                    help="optional curriculum stage before --task (e.g. T_wood)")
+    ap.add_argument("--stage1-updates", type=int, default=0,
+                    help="updates for stage1 (default 0 = skip)")
     ap.add_argument("--max-ticks", type=int, default=300)
     ap.add_argument("--seq-len", type=int, default=6)
     ap.add_argument("--hidden-dim", type=int, default=64)
@@ -347,6 +351,12 @@ def main():
                    * args.dagger_episodes - 1)
     if args.dagger_rounds and not 0 <= dagger_last <= 999:
         ap.error("dagger seeds must stay in 0..999")
+    if (args.stage1_task is None) != (args.stage1_updates == 0):
+        ap.error("set both --stage1-task and --stage1-updates, or neither")
+    if args.stage1_updates < 0:
+        ap.error("stage1-updates must be non-negative")
+    if args.stage1_task == args.task:
+        ap.error("stage1-task must differ from --task")
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -364,14 +374,43 @@ def main():
                             args.eval_seed_start + args.eval_seed_count))
 
     started = time.perf_counter()
+    stage1 = None
+    if args.stage1_task:
+        s1_traj = collect_expert(soul, train_seeds, max_ticks=args.max_ticks,
+                                 task=args.stage1_task)
+        s1_collected = sum(len(t["rows"]) for t in s1_traj)
+        s1_success = float(np.mean([t["success"] for t in s1_traj]))
+        print(f"[collect stage1 {args.stage1_task}] {len(s1_traj)} episodes, "
+              f"{s1_collected} transitions, expert success {s1_success:.2f}",
+              flush=True)
+    else:
+        s1_traj = []
+
     trajectories = collect_expert(soul, train_seeds, max_ticks=args.max_ticks,
                                   task=args.task)
     collected = sum(len(t["rows"]) for t in trajectories)
     expert_train_success = float(np.mean([t["success"] for t in trajectories]))
-    print(f"[collect] {len(trajectories)} episodes, {collected} transitions, "
+    print(f"[collect {args.task}] {len(trajectories)} episodes, {collected} transitions, "
           f"expert success {expert_train_success:.2f}", flush=True)
 
     soul.enc.freeze_schema()
+    if s1_traj:
+        s1_added, s1_skipped = episodes_from_trajectories(soul, s1_traj)
+        if s1_added < cfg.train.batch_size:
+            cfg.train.batch_size = max(1, s1_added)
+        print(f"[replay stage1] {s1_added} episodes (skipped {s1_skipped})",
+              flush=True)
+        stage1_train = train(soul, args.stage1_updates)
+        stage1 = {
+            "task": args.stage1_task,
+            "episodes": len(s1_traj),
+            "transitions": s1_collected,
+            "expert_train_success": s1_success,
+            "episodes_added": s1_added,
+            "episodes_skipped": s1_skipped,
+            "updates": args.stage1_updates,
+            "training": stage1_train,
+        }
     added, skipped = episodes_from_trajectories(soul, trajectories)
     expert_added, expert_skipped = added, skipped
     if not added:
@@ -450,6 +489,8 @@ def main():
             "target_item": TARGET_ITEM[args.task],
             "train_seeds": train_seeds,
             "eval_seeds": eval_seeds,
+            "stage1_task": args.stage1_task,
+            "stage1_updates": args.stage1_updates,
             "max_ticks": args.max_ticks,
             "seq_len": args.seq_len,
             "updates": args.updates,
@@ -479,6 +520,7 @@ def main():
             "episodes_added": expert_added,
             "episodes_skipped": expert_skipped,
         },
+        "stage1": stage1,
         "training": trained,
         "dagger": {
             "rounds": dagger_rounds,

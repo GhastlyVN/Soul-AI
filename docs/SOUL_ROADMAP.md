@@ -532,6 +532,31 @@ Further work needs a real architectural/objective change (sequence-level
 imitation, reward-driven control with environment steps) or a benchmark built
 for the 7x7 observer, with a new pre-registration. Blocks `1340-1419` are
 consumed; do not keep scaling this learner on new blocks.
+Decision: close the MiniCraft imitation/control line for this learner and
+observation contract. Compute (3x) and capacity (4x parameters) each improve
+the training fit by a similar small amount and neither produces control.
+Further work needs a real architectural/objective change (sequence-level
+imitation, reward-driven control with real environment steps) or a benchmark built
+for the 7x7 observer, with a new pre-registration. Blocks `1340-1419` are
+consumed; do not keep scaling this learner on new blocks.
+
+### Pre-registered: curriculum BC T_wood -> T_tools (same learner)
+
+`T_tools` requires harvesting wood before crafting. The brain got 0/20 on
+`T_tools` but 5/20 on `T_wood`; this tests whether a wood-harvest prior
+transfers when the same learner then sees T_tools demos.
+
+- Harness: `--stage1-task T_wood --stage1-updates N` trains on stage-1 demos
+  first, then adds stage-2 (`--task`) demos to the same replay and trains
+  `--updates` more. Replay is mixed (stage-1 episodes remain); no env steps.
+- Arm A (control): `--task T_tools --updates 3000`, seed 0, 240 train seeds.
+- Arm B (curriculum): `--stage1-task T_wood --stage1-updates 3000
+  --task T_tools --updates 3000`, same everything else.
+- Model/eval: 64/16, BC-only, eval block **`1420-1439` (fresh)**, 20 episodes.
+- Primary: B vs A success lower 95 > 0. Secondary: target/reward lower 95 > 0.
+- Reading: pass = subskill transfer is real for this learner; fail = curriculum
+  on this learner/objective does not transfer, close this variant.
+- Limits: one seed, one block, mixed replay (not staged forgetting control).
 
 ---
 
