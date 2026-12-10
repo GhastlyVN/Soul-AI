@@ -40,7 +40,8 @@ ACTIONS = 9
 
 
 def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
-              bc_weight=1.0, policy_lr=1e-3, seed=0, device="cpu") -> Config:
+              bc_weight=1.0, policy_lr=1e-3, seed=0, device="cpu",
+              w_policy=0.0, w_value=0.0, entropy_weight=0.0) -> Config:
     cfg = Config(device=device)
     m = cfg.model
     m.hidden_dim, m.latent_dim = hidden_dim, latent_dim
@@ -57,11 +58,11 @@ def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
     t.imagine_horizon = 4
     t.warmup_updates = 0
     t.policy_lr = float(policy_lr)
-    # BC is the only policy signal here; the imagined actor/value losses would
-    # fight it and add cost without being measured by this run.
-    t.w_policy = 0.0
-    t.w_value = 0.0
-    t.entropy_weight = 0.0
+    # Defaults keep BC as the only policy signal. A non-zero `w_policy` turns
+    # on the world-model actor-critic (imagined returns, no new env steps).
+    t.w_policy = float(w_policy)
+    t.w_value = float(w_value)
+    t.entropy_weight = float(entropy_weight)
     return cfg
 
 
@@ -308,6 +309,9 @@ def main():
     ap.add_argument("--hidden-dim", type=int, default=64)
     ap.add_argument("--latent-dim", type=int, default=16)
     ap.add_argument("--bc-weight", type=float, default=1.0)
+    ap.add_argument("--w-policy", type=float, default=0.0)
+    ap.add_argument("--w-value", type=float, default=0.0)
+    ap.add_argument("--entropy-weight", type=float, default=0.0)
     ap.add_argument("--policy-lr", type=float, default=1e-3)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cpu")
@@ -340,6 +344,8 @@ def main():
     cfg = build_cfg(hidden_dim=args.hidden_dim, latent_dim=args.latent_dim,
                     seq_len=args.seq_len, seed=args.seed,
                     bc_weight=args.bc_weight, policy_lr=args.policy_lr,
+                    w_policy=args.w_policy, w_value=args.w_value,
+                    entropy_weight=args.entropy_weight,
                     device=args.device)
     soul = Soul(cfg)
 
@@ -434,6 +440,9 @@ def main():
             "seq_len": args.seq_len,
             "updates": args.updates,
             "bc_weight": args.bc_weight,
+            "w_policy": args.w_policy,
+            "w_value": args.w_value,
+            "entropy_weight": args.entropy_weight,
             "policy_lr": args.policy_lr,
             "control": "policy argmax, deterministic, no planner",
             "data_policy": "privileged T_wood expert, stop at first success, no padding",

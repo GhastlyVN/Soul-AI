@@ -28,7 +28,7 @@ Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
 | F | Reward/value use MSE instead of symlog + two-hot | **Real, deferred** | Changes head output shape and checkpoint format, needs full retrain. Own pre-registered track. |
 | G | Reward/continue are not goal-conditioned | **Real, deferred** | Checkpoint format + retrain, same reason as F. |
 | H | Grid observation is flattened into 256 slots | **Real for MiniCraft, deferred** | Needs a spatial encoder and its own benchmark; not a Pendulum change. |
-| I | The brain never controls MiniCraft | **Highest-value gap, separate track** | Phase-0 only predicts; MiniCraft control is hand-written skill. This is the real product milestone, not a Tier-0 patch. |
+| I | The brain never controls MiniCraft | **Highest-value gap, separate track** | Imitation measured (below): weakly better than random, ceiling ~15-30%. Reward-driven A/B pre-registered below; exploration still open. |
 | J | Memory/skills are heuristic and not trained | Deferred | Needs an architecture decision before code. |
 | K | No exploration / calibrated OOD | Deferred | Needs a calibrated `surprise` first. |
 | L | Single checkpoint / single environment | Acknowledged | Multi-seed holdout blocks already used; multi-env is Tier 3. |
@@ -308,6 +308,38 @@ scripts as reproducible negative evidence. Further MiniCraft work must change
 the objective (reward-driven RL / exploration) or the observation contract
 (map memory), and it needs a new pre-registration. Do not run another cloning
 variant on this task.
+
+### Pre-registered: reward-driven actor on the same demos (item I, phase 2)
+
+The information and MLP diagnostics say cloning cannot exceed the local harvest
+reflex. This changes only the **objective**; data, model, seed and eval
+protocol stay fixed, so it isolates "do imagined returns buy anything over
+cloning".
+
+- Data: identical privileged expert demos, train seeds `0-399`, stop at first
+  success, no padding (175 usable episodes). No new environment steps for the
+  RL signal.
+- Arm A (control): `bc_weight=1.0`, `w_policy=0`, `w_value=0`, 3000 updates,
+  `seed=0`.
+- Arm B (reward-driven): `bc_weight=1.0`, `w_policy=1.0`, `w_value=0.5`,
+  `entropy_weight=1e-4` (library defaults for those knobs), otherwise byte-
+  identical: same seed, same data, same 3000 updates, `imagine_horizon=4`.
+- The imagined actor-critic is the existing `soul/imagine.py` roll-out from the
+  last real step; the actor gradient still touches only the policy head.
+- New flags on `scripts/experiment_minicraft_control.py`: `--w-policy`,
+  `--w-value`, `--entropy-weight`. Defaults are `0`, so old commands reproduce
+  the BC-only runs unchanged.
+- Eval block: **`1300-1319` (fresh, 20 seeds)** for both arms, same safety
+  filter, stop at first success.
+- Primary gate: arm B vs arm A `T_wood` success, paired lower 95 `> 0`.
+- Secondary: mean episode reward, same rule; `PARTIAL` if the primary ties but
+  the secondary passes.
+- Context only (not gating): each arm vs seeded random on the same block.
+- Honest limits: single train seed; offline model-based RL (imagined returns,
+  no exploration, no survival reward shaping); same easy-spawn benchmark. A
+  pass means imagined returns help this benchmark, not autonomous control. On
+  FAIL, close the reward-driven line for this observation contract and do not
+  reuse `1300-1319`.
 
 ---
 
