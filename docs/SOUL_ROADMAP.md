@@ -32,7 +32,7 @@ Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
 | J | Memory/skills are heuristic and not trained | Deferred | Needs an architecture decision before code. |
 | K | No exploration / calibrated OOD | Deferred | Needs a calibrated `surprise` first. |
 | L | Single checkpoint / single environment | Acknowledged | Multi-seed holdout blocks already used; multi-env is Tier 3. |
-| M | Gaussian latent variance inflation | Acknowledged | `kl_post_weight=0`, `latent_std_max=1.5` are measured settings; categorical latent is Tier 1. |
+| M | Gaussian latent variance inflation | **Measured: categorical latent rejected** | `kl_post_weight=0`, `latent_std_max=1.5` are measured settings. Categorical latent failed both gate horizons on seeds 2 and 3 (below). |
 
 ---
 
@@ -428,6 +428,29 @@ fixed 20 random-action episodes for both arms. The repo has no separate
 likelihood head, so this is the "reconstruction NLL" the protocol means. The
 script rejects any full-run eval offset other than 11300 and any smoke offset
 other than 10800.
+
+## Measured: categorical latent (item M) — REJECTED
+
+Ran the locked protocol on both train seeds, eval block 11300-11319. The
+variant is far worse; the decision is to keep `latent_kind="gaussian"`.
+JSONs: `results/categorical_seed2.json`, `results/categorical_seed3.json`.
+
+| seed | train guard (base → variant) | H=1 recon (base → variant) | H=20 recon | bootstrap lower 95 (H=1 / H=20) |
+|---:|---|---|---|---|
+| 2 | -43.77 → -42.70 (pass) | 0.0027 → 0.2758 | 0.0162 → 0.1928 | -0.2893 / -0.2118 |
+| 3 | -59.14 → **-265.20 (fail)** | 0.0010 → 0.3028 | 0.0215 → 0.2326 | -0.3135 / -0.2748 |
+
+Policy return (secondary) was +2.82 on seed 2 (lower 95 -0.09) and -158.84 on
+seed 3; seed 3 is unstable, not just a poor eval.
+
+Diagnostic (smoke block, 8 episodes, not evidence): teacher-forced recon is on
+par (H=1: 0.174 gaussian vs 0.157 categorical), so encoder/decoder are fine.
+The failure is concentrated in the prior roll-out. One difference is that
+training feeds straight-through one-hot samples into the GRU while inference
+feeds the probability mean; the registered eval used the mean so that the
+Gaussian and categorical arms are compared the same way. A variant that samples
+the latent at inference is a different treatment and needs a new pre-registration
+and a fresh eval block; do not re-run 11300-11319.
 
 ## Explicit do-not-do
 
