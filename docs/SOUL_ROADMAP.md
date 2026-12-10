@@ -28,7 +28,7 @@ Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
 | F | Reward/value use MSE instead of symlog + two-hot | **Real, deferred** | Changes head output shape and checkpoint format, needs full retrain. Own pre-registered track. |
 | G | Reward/continue are not goal-conditioned | **Real, deferred** | Checkpoint format + retrain, same reason as F. |
 | H | Grid observation is flattened into 256 slots | **Real for MiniCraft, deferred** | Needs a spatial encoder and its own benchmark; not a Pendulum change. |
-| I | The brain never controls MiniCraft | **Measured, capped by the benchmark** | Imitation 15-30% (four blocks). Imagined actor-critic: no effect at `w_policy=1`, destructive at 1000. Next step changes the benchmark/data (navigation, exploration). |
+| I | The brain never controls MiniCraft | **Measured, capped by the learner** | `T_wood` imitation 15-30% over four blocks; `T_tools`/`T_iron` 0/20 (does not even fit the longer demos: BC 2.15→1.03). Imagined actor: no effect at `w_policy=1`, destructive at 1000. |
 | J | Memory/skills are heuristic and not trained | Deferred | Needs an architecture decision before code. |
 | K | No exploration / calibrated OOD | Deferred | Needs a calibrated `surprise` first. |
 | L | Single checkpoint / single environment | Acknowledged | Multi-seed holdout blocks already used; multi-env is Tier 3. |
@@ -316,8 +316,9 @@ reflex. This changes only the **objective**; data, model, seed and eval
 protocol stay fixed, so it isolates "do imagined returns buy anything over
 cloning".
 
-- Data: identical privileged expert demos, train seeds `0-399`, stop at first
-  success, no padding (175 usable episodes). No new environment steps for the
+- Data: identical privileged expert demos for both arms, train seeds `0-399`
+  (the run used the harness default `240` seeds, 110 usable episodes), stop at
+  first success, no padding. No new environment steps for the
   RL signal.
 - Arm A (control): `bc_weight=1.0`, `w_policy=0`, `w_value=0`, 3000 updates,
   `seed=0`.
@@ -418,12 +419,43 @@ cloning them tests whether the brain can follow a longer demonstration at all.
 - Task A: `T_tools`, eval block **`1340-1359` (fresh)**, `seed=0`, 3000
   updates, BC-only defaults (`bc_weight=1.0`, `w_policy=w_value=0`).
 - Task B: `T_iron`, eval block **`1360-1379` (fresh)**, same settings.
-- Data: 400 privileged expert episodes per task, train seeds `0-399`, stop at
-  first success, no padding; same as the imitation line.
+- Data: privileged expert episodes, train seeds `0-399`, stop at first
+  success, no padding; same as the imitation line.
+- **Deviation recorded after the run:** both runs used the harness default
+  `--train-seed-count 240`, not 400 (240 episodes, all usable, 3794 and 6085
+  transitions — more data than the 175-episode `T_wood` runs). This can only
+  weaken the brain, and the failure below is not data-starved.
 - Primary gate per task: brain vs seeded random success lower 95 `> 0`.
 - Secondary: mean reward and task-target count, same rule.
 - Limits: single train seed, imitation, two blocks consumed by this check. A
   pass means the pipeline can clone longer demos, not autonomous control.
+
+### Result: both longer tasks FAIL; imitation does not scale to longer demos
+
+| block | arm | success | reward | target |
+|---|---|---:|---:|---:|
+| `1340-1359` `T_tools` | random | **0.20** | +1.045 | 0.20 |
+| | brain | 0.00 | -0.175 | 0.00 |
+| `1360-1379` `T_iron` | random | 0.00 | -0.205 | 0.00 |
+| | brain | 0.00 | -1.045 | 0.00 |
+| both | expert (ceiling) | 1.00 | 3.97 / 4.96 | 1.00 |
+
+- `T_tools`: brain 0/20, random 4/20, paired success lower `-0.40`, reward
+  lower `-2.115`. Gate FAIL.
+- `T_iron`: success 0/20 both, so the primary is a tie (lower `0.00`, not
+  `>0`); reward lower `-1.395`. Gate FAIL.
+- Fitting failure is visible on the training data: BC loss falls only
+  `2.15 -> 1.03` (`T_tools`) and `2.15 -> 1.13` (`T_iron`), versus `2.06 ->
+  0.33` on `T_wood`. The model does not even reproduce the longer
+  demonstrations, which is why deployment is at floor.
+- Collection: 240 episodes each, 0 skipped, expert success 0.996 / 0.983.
+
+Decision: the imitation line stays closed and its ceiling is now measured on
+one short task and two longer ones. The bottleneck is the cloned policy's
+ability to fit multi-step demos, not spawn luck. Next MiniCraft work needs a
+different learner (sequence-level objective, reward-driven control with real
+environment steps) or a benchmark designed for the observation contract, and a
+new pre-registration. Blocks `1340-1359` and `1360-1379` are consumed.
 
 ---
 
