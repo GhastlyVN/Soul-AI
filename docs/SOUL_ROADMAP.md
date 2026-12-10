@@ -341,6 +341,44 @@ cloning".
   FAIL, close the reward-driven line for this observation contract and do not
   reuse `1300-1319`.
 
+### Result: reward-driven actor on the same demos — no measurable change
+
+Both arms: seed 0, identical demos, 3000 updates, fresh block `1300-1319`.
+
+| arm (`1300-1319`) | success | reward | wood | success lower vs random |
+|---|---:|---:|---:|---:|
+| A: BC-only (`w_policy=0`) | 0.25 | -0.940 | 1.25 | +0.05 |
+| B: BC + imagined AC (`w_policy=1`, `w_value=0.5`) | 0.25 | -0.935 | 1.25 | +0.05 |
+
+Paired B vs A: success `0.00` (lower `-0.15`, one seed differs), reward
+`+0.005` (lower `-0.475`), wood `0.00` (lower `-0.75`). The primary gate
+**fails**. JSONs: `results/minicraft_bc_seed0_1300.json`,
+`results/minicraft_rl_seed0_1300.json`,
+`results/minicraft_rl_vs_bc_1300.json`.
+
+Mechanism check (not a gate): on the MiniCraft config at initialisation, the
+imagined actor gradient w.r.t. the policy head is `5.8e-4`, versus `1.74` for
+the BC cross-entropy on the same random batch — a ratio of `3.3e-4`. All four
+policy tensors do receive gradients, so the path works; the RL term is about
+3000x weaker than BC per update. The run matches that: only 1 of 20 eval seeds
+changed behaviour at all. With the library's default weights the imagined
+actor cannot move a cloned policy measurably.
+
+### Pre-registered: one scaled actor test (item I, phase 2b)
+
+The phase 2 FAIL is explained by the measured signal ratio, not by the idea
+being untestable at this scale. This tests that explanation once.
+
+- Scale rule fixed from the gradient diagnostic (no eval data): `w_policy =
+  1000`, i.e. about a third of the BC gradient at init. `w_value=0.5`,
+  `entropy_weight=1e-4`, everything else as phase 2.
+- Arms: BC-only control and scaled actor variant, both `seed=0`, same demos,
+  3000 updates.
+- Eval block: **`1320-1339` (fresh)**; primary and secondary identical to
+  phase 2.
+- If this fails, close the imagined-actor line for this observation contract;
+  do not reuse `1320-1339` and do not sweep `w_policy` on eval blocks.
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)
