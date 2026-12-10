@@ -476,6 +476,36 @@ new pre-registration. Blocks `1340-1359` and `1360-1379` are consumed.
 - Limits: single train seed, one extra block consumed. Descriptive for the
   reading above, not a new method claim.
 
+### Result: 3x updates does not fit `T_tools`; compute is not the limiter
+
+| `T_tools`, block `1380-1399` | 3000 updates | 9000 updates |
+|---|---:|---:|
+| BC loss first20 → last20 | 2.147 → 1.03 | 2.147 → **0.86** |
+| brain success vs random | 0/20 vs 4/20 | 1/20 vs 0/20 (lower `-0.15`) |
+| brain reward | -0.175 | -0.76 |
+| expert success | 1.00 | 1.00 |
+
+Tripling the budget moves BC loss `1.03 -> 0.86`, still above the pre-set
+`0.8` line and far from `T_wood`'s `0.33`. Per the pre-registered reading:
+the current model/head does not fit the longer demonstrations, so more compute
+on this learner is not the answer. The one success in 20 is not significant
+(lower `-0.15`); the gate fails.
+
+### Pre-registered: is the `T_tools` fit limit capacity?
+
+The 3x-update run removed budget as the explanation. This tests the other
+axis, model size, with the same fixed reading.
+
+- Run: `--task T_tools --updates 9000 --hidden-dim 128 --latent-dim 32`,
+  everything else as the 9000-update run (240 episodes, `seed=0`, BC-only),
+  eval block **`1400-1419` (fresh)**.
+- Primary gate unchanged: brain vs random success lower 95 `> 0`.
+- Fixed reading (before launch): BC last-20 `<= 0.6` and success `> 0` →
+  capacity was the limiter; `<= 0.6` and success `0` → fit without control;
+  `> 0.8` → the learner/observation contract is the limit; close this line and
+  do not keep scaling.
+- Limits: single train seed, one block consumed, one capacity point only.
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)
