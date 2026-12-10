@@ -457,6 +457,25 @@ different learner (sequence-level objective, reward-driven control with real
 environment steps) or a benchmark designed for the observation contract, and a
 new pre-registration. Blocks `1340-1359` and `1360-1379` are consumed.
 
+### Pre-registered: is the `T_tools` fit limit optimisation or capacity?
+
+`T_tools` BC loss stalls near `1.0` after 3000 updates while `T_wood` reaches
+`0.33`. One variable changes: update budget.
+
+- Run: `--task T_tools --updates 9000` (3x), everything else as the failed
+  run (240 expert episodes, `seed=0`, BC-only), eval block **`1380-1399`
+  (fresh)**.
+- Primary gate unchanged: brain vs random success lower 95 `> 0`.
+- Fixed reading (decided before launch):
+  - BC last-20 `<= 0.6` and success `> 0`: the 3000-update budget was the
+    limiter; imitation scales with compute.
+  - BC last-20 `<= 0.6` and success `0`: fit without control — the failure is
+    compounding error at deployment, not capacity.
+  - BC last-20 `> 0.8`: the current model/head cannot fit the longer demos;
+    more compute on this learner is not the answer.
+- Limits: single train seed, one extra block consumed. Descriptive for the
+  reading above, not a new method claim.
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)
