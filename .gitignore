@@ -6,3 +6,4 @@ refs/
 .DS_Store
 results/*.pt
 *.db
+results/_smoke*
