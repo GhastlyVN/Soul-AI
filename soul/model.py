@@ -75,6 +75,31 @@ def _logstd_to_std(logstd):
     return logstd.clamp(-8.0, 2.0).exp()
 
 
+def _latent_groups(x, classes):
+    return x.reshape(*x.shape[:-1], -1, classes)
+
+
+def categorical_probs(logits, classes):
+    """Xac suat tung nhom: latent_dim = so_nhom * classes."""
+    return F.softmax(_latent_groups(logits, classes), dim=-1).reshape_as(logits)
+
+
+def latent_mean(mu, kind, classes):
+    """Latent tat dinh ma cac dau doc (gaussian: mu; categorical: probs)."""
+    return categorical_probs(mu, classes) if kind == 'categorical' else mu
+
+
+def sample_latent(mu, lv, kind, classes):
+    """Lay mau latent. Categorical dung straight-through de gradient chay."""
+    if kind != 'categorical':
+        return mu + torch.randn_like(mu) * _logvar_to_std(lv)
+    probs = categorical_probs(mu, classes)
+    idx = torch.distributions.Categorical(
+        probs=_latent_groups(probs, classes)).sample()
+    onehot = F.one_hot(idx, classes).reshape_as(mu).to(mu.dtype)
+    return onehot + probs - probs.detach()
+
+
 # Tran cho `mean` cua policy. Hanh dong thi di cat ve [-1, 1], nen mean
 # di xa qua moc nay la tham so hoa danh. Dat 3.0: rong cho moi muc tieu
 # hien thuc ma van ben trong vung lay mau.
@@ -139,10 +164,13 @@ class Dynamics(nn.Module):
     """
 
     def __init__(self, hidden: int, latent: int, action_dim: int,
-                 action_embed: int = None, logvar_hi: float = None):
+                 action_embed: int = None, logvar_hi: float = None,
+                 latent_kind: str = 'gaussian', cat_classes: int = 4):
         super().__init__()
         self.latent = latent
         self.hidden = hidden
+        self.latent_kind = latent_kind
+        self.cat_classes = cat_classes
         self.logvar_hi = LOGVAR_HI_DEFAULT if logvar_hi is None else logvar_hi
         # HANH DONG CO ĐƯỜNG RIÊNG, KHÔNG CHIA SẺ VỚI LATENT.
         #
@@ -224,12 +252,14 @@ class Dynamics(nn.Module):
             # dung no se lam h ban nho sang chuyen khac. Thay bang prior.
             v = valid[:, t].unsqueeze(-1)
             if mix >= 1.0:
-                z = q_mu + torch.randn_like(q_mu) * _logvar_to_std(q_lv)
+                z = sample_latent(q_mu, q_lv, self.latent_kind, self.cat_classes)
             elif mix <= 0.0:
-                z = p_mu + torch.randn_like(p_mu) * _logvar_to_std(p_lv)
+                z = sample_latent(p_mu, p_lv, self.latent_kind, self.cat_classes)
             else:
-                z_post = q_mu + torch.randn_like(q_mu) * _logvar_to_std(q_lv)
-                z_prior = p_mu + torch.randn_like(p_mu) * _logvar_to_std(p_lv)
+                z_post = sample_latent(q_mu, q_lv, self.latent_kind,
+                                       self.cat_classes)
+                z_prior = sample_latent(p_mu, p_lv, self.latent_kind,
+                                        self.cat_classes)
                 z = mix * z_post + (1.0 - mix) * z_prior
 
             post_mu.append(q_mu * v + p_mu * (1 - v))
@@ -237,7 +267,8 @@ class Dynamics(nn.Module):
             prior_mu.append(p_mu)
             prior_lv.append(p_lv)
             h_seq.append(h)
-            z_seq.append(post_mu[-1])
+            z_seq.append(latent_mean(post_mu[-1], self.latent_kind,
+                                     self.cat_classes))
 
         return {
             'post_mu': torch.stack(post_mu, 1),
@@ -270,7 +301,7 @@ class Dynamics(nn.Module):
             else:
                 h, mu, lv = self.step_embedded_action(
                     h, z, action_embeddings[:, t])
-            z = mu + torch.randn_like(mu) * _logvar_to_std(lv)
+            z = sample_latent(mu, lv, self.latent_kind, self.cat_classes)
             hs.append(h); zs.append(z); mus.append(mu); lvs.append(lv)
         return {
             'h': torch.stack(hs, 1),
@@ -476,6 +507,8 @@ class SoulModel(nn.Module):
         m = cfg.model
         self.hidden = m.hidden_dim
         self.latent = m.latent_dim
+        self.latent_kind = m.latent_kind
+        self.cat_classes = m.cat_classes
         self.goal_dim = m.goal_dim if m.use_goal else 0
 
         # Tran std latent do `config.latent_std_max` quyet dinh, khong
@@ -484,7 +517,8 @@ class SoulModel(nn.Module):
         _lv_hi = float(2.0 * _math.log(max(cfg.train.latent_std_max, 1e-3)))
         self.encoder = Encoder(in_dim, m.hidden_dim, m.latent_dim, _lv_hi)
         self.dynamics = Dynamics(m.hidden_dim, m.latent_dim, m.action_dim,
-                                logvar_hi=_lv_hi)
+                                logvar_hi=_lv_hi, latent_kind=m.latent_kind,
+                                cat_classes=m.cat_classes)
         self.dynamics.mix = cfg.train.posterior_mix
         self.decoder = Decoder(m.hidden_dim, m.latent_dim,
                                cfg.obs.max_features, cfg.obs.max_features,

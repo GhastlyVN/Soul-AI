@@ -421,6 +421,14 @@ continuous. Item G failed, so this is the next brain item.
   fails, keep `latent_kind="gaussian"` and record it. No re-run on the same
   eval block.
 
+Implementation note (recorded before any A/B run): the primary gate uses the
+trainer's reconstruction loss (MSE on values + 0.5 BCE masks + 0.5 BCE texts),
+measured after rolling the prior forward with the true actions from the same
+fixed 20 random-action episodes for both arms. The repo has no separate
+likelihood head, so this is the "reconstruction NLL" the protocol means. The
+script rejects any full-run eval offset other than 11300 and any smoke offset
+other than 10800.
+
 ## Explicit do-not-do
 
 - Do not chase position feedback on Pendulum; it is saturated.

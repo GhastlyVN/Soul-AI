@@ -37,9 +37,9 @@ import torch
 import torch.nn.functional as F
 
 try:
-    from .model import _logstd_to_std, _logvar_to_std
+    from .model import _logstd_to_std, sample_latent
 except ImportError:  # pragma: no cover - chạy trực tiếp như script
-    from model import _logstd_to_std, _logvar_to_std
+    from model import _logstd_to_std, sample_latent
 
 
 def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
@@ -115,7 +115,7 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
         h, mu, lv = model.dynamics.step(h, z, act)
         # Sampling trong tuong tuong: dung prior. Day la noi "nghi duoc" —
         # khong quan sat, chi co mo hinh.
-        z = mu + torch.randn_like(mu) * _logvar_to_std(lv)
+        z = sample_latent(mu, lv, model.latent_kind, model.cat_classes)
 
         # r_{t+1} — phan thuong nhan duoc sau khi hanh dong tai s_t.
         #

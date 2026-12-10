@@ -23,12 +23,12 @@ try:
     from .config import Config
     from .soul import Soul
     from .demo import PendulumEnv
-    from .model import PolicyHead
+    from .model import PolicyHead, latent_mean
 except ImportError:  # pragma: no cover - chạy trực tiếp như script
     from config import Config
     from soul import Soul
     from demo import PendulumEnv
-    from model import PolicyHead
+    from model import PolicyHead, latent_mean
 
 
 def banner(title: str):
@@ -258,13 +258,14 @@ def test_imagination_accuracy(seed=0):
         q_mu, _ = soul.model.encoder(obs_in[:, 0])
         h, z = soul.model.dynamics.initial_state(batch['values'].shape[0], dev)
         h, _, _ = soul.model.dynamics.step(h, z, torch.zeros_like(actions[:, 0]))
-        z = q_mu
+        z = latent_mean(q_mu, soul.model.latent_kind, soul.model.cat_classes)
 
         errs: List[float] = []
         per_step: Dict[int, float] = {}
         for t_i in range(1, seq):
             h, p_mu, _ = soul.model.dynamics.step(h, z, actions[:, t_i])
-            z = p_mu
+            z = latent_mean(p_mu, soul.model.latent_kind,
+                            soul.model.cat_classes)
             dec = soul.model.decoder(h, z)['obs']
             m = masks[:, t_i]
             e = float(((dec - values[:, t_i]).pow(2) * m).sum()

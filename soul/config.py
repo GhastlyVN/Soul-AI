@@ -49,6 +49,12 @@ class ModelConfig:
     # --- Nhận thức ---
     hidden_dim: int = 96
     latent_dim: int = 24
+    # Cach dien giai latent: "gaussian" (mac dinh) hoac "categorical"
+    # (chia latent_dim thanh cac nhom, moi nhom mot bien categorical lay
+    # mau straight-through). Item M, docs/SOUL_ROADMAP.md.
+    latent_kind: str = 'gaussian'
+    # So lop moi nhom khi latent_kind="categorical"; latent_dim phai chia het.
+    cat_classes: int = 4
 
     # --- Hành động ---
     action_dim: int = 4
@@ -173,6 +179,19 @@ class ModelConfig:
             raise ValueError('bc_weight must be a non-negative finite number')
         if not isinstance(self.goal_conditioned_heads, bool):
             raise ValueError('goal_conditioned_heads must be a boolean')
+        if self.latent_kind not in ('gaussian', 'categorical'):
+            raise ValueError(
+                f"latent_kind ({self.latent_kind}) must be 'gaussian' or "
+                "'categorical'")
+        if (isinstance(self.cat_classes, bool)
+                or not isinstance(self.cat_classes, int)
+                or self.cat_classes < 2):
+            raise ValueError('cat_classes must be an integer >= 2')
+        if (self.latent_kind == 'categorical'
+                and self.latent_dim % self.cat_classes != 0):
+            raise ValueError(
+                'latent_dim must be divisible by cat_classes for a '
+                'categorical latent')
 
 
 @dataclass

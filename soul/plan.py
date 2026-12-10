@@ -32,6 +32,7 @@ import torch
 from .config import Config
 from .demo import PendulumEnv
 from .diag_actioncausal import load_checkpoint_snapshot
+from .model import latent_mean
 from .soul import Soul
 from .verify import collect_episodes
 
@@ -125,7 +126,8 @@ def open_loop(soul, ks=(1, 5, 10, 20), n_batches=6, rng=None):
             # `obs[k-1]` phải bước bằng `actions[k]` — KHÔNG phải
             # `actions[k-1]`. Bản trước dùng sai chỉ số này.
             h, mu, _ = soul.model.dynamics.step(h, z, ac[:, k])
-            z = mu
+            z = latent_mean(mu, soul.model.latent_kind,
+                            soul.model.cat_classes)
             if k not in acc:
                 acc[k] = {'x': [], 'v': [], 'hx': [], 'hv': [],
                           'fx': [], 'fv': []}

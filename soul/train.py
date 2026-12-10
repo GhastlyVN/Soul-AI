@@ -151,8 +151,9 @@ def health(soul: Soul, n_batches: int = 4) -> Optional[Dict[str, float]]:
                     aa[..., continuous_dim:],
                 ), dim=-1)
                 hh, mu, lv = soul.model.dynamics.step(hh, zz, applied_aa)
-                from .model import _logvar_to_std
-                zz = mu + torch.randn_like(mu) * _logvar_to_std(lv)
+                from .model import sample_latent
+                zz = sample_latent(mu, lv, soul.model.latent_kind,
+                                   soul.model.cat_classes)
                 rt.append(soul.model.reward_head(hh, zz).squeeze(-1))
                 vl.append(soul.model.value_head(hp, zp, gl[:, -1]).squeeze(-1))
             rt = torch.stack(rt, 1)

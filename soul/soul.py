@@ -27,7 +27,7 @@ try:
     from .config import Config
     from .dataset import apply_norm
     from .obs import ObsEncoder
-    from .model import SoulModel
+    from .model import SoulModel, latent_mean
     from .memory import Episode, ReplayBuffer, MemoryManager
     from .trainer import Trainer
 except ImportError:  # pragma: no cover - chạy trực tiếp như script
@@ -35,7 +35,7 @@ except ImportError:  # pragma: no cover - chạy trực tiếp như script
     from config import Config
     from dataset import apply_norm
     from obs import ObsEncoder
-    from model import SoulModel
+    from model import SoulModel, latent_mean
     from memory import Episode, ReplayBuffer, MemoryManager
     from trainer import Trainer
 
@@ -323,7 +323,8 @@ class Soul:
             o = torch.as_tensor(obs_vec, device=self.device).unsqueeze(0)
             h, _, _ = self.model.dynamics.step(h, z, a_prev)
             q_mu, _ = self.model.encoder(o)
-            z = q_mu
+            z = latent_mean(q_mu, self.model.latent_kind,
+                            self.model.cat_classes)
             self._h = h
             self._z = z
             mean, logstd, logits = self.model.policy_head(h, z, g)
@@ -510,7 +511,8 @@ class Soul:
             # lam — prior dung cho tuong tuong, posterior cho buoc dang co
             # mat.
             q_mu, _ = self.model.encoder(o)
-            z = q_mu
+            z = latent_mean(q_mu, self.model.latent_kind,
+                            self.model.cat_classes)
 
             # Dự đoán hành động từ (h, z, goal).
             mean, logstd, logits = self.model.policy_head(h, z, g)
@@ -564,8 +566,10 @@ class Soul:
 
             h, _, _ = self.model.dynamics.step(h, z, a)
             q_mu, _ = self.model.encoder(o)
-            pred_delta = self.model.action_effect_head(h, q_mu, a)
-            pred_state = q_mu + pred_delta
+            q_z = latent_mean(q_mu, self.model.latent_kind,
+                              self.model.cat_classes)
+            pred_delta = self.model.action_effect_head(h, q_z, a)
+            pred_state = q_z + pred_delta
 
         if return_hidden:
             return (pred_state.squeeze(0).cpu().numpy(),

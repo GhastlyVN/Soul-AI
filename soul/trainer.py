@@ -40,6 +40,14 @@ def _kl_normal(mu_p, lv_p, mu_q, lv_q):
                   + ((mu_q - mu_p) ** 2) / lv_p.exp())
 
 
+def _kl_categorical(logits_p, logits_q, classes):
+    """KL(q || p) cho latent chia nhom, moi nhom mot bien categorical."""
+    shape = (*logits_p.shape[:-1], -1, classes)
+    log_p = F.log_softmax(logits_p.reshape(shape), -1)
+    log_q = F.log_softmax(logits_q.reshape(shape), -1)
+    return (log_q.exp() * (log_q - log_p)).sum(-1).sum(-1)
+
+
 def reward_sample_weight(rewards):
     "Weight sparse rewards 4x while preserving the batch loss scale."
     weight = 1.0 + 4.0 * (rewards.abs() > 1e-6).float()
@@ -159,8 +167,8 @@ class Trainer:
         # Chep inputs/target de loss chi day cai dau (doc latent), khong
         # keo representation theo mot muc tieu mot buoc.
         ae_pred = m.action_effect_head(
-            h_seq[:, 1:].detach(), post_mu[:, :-1].detach(), actions[:, 1:])
-        ae_target = (post_mu[:, 1:] - post_mu[:, :-1]).detach()
+            h_seq[:, 1:].detach(), z_seq[:, :-1].detach(), actions[:, 1:])
+        ae_target = (z_seq[:, 1:] - z_seq[:, :-1]).detach()
         ae_valid = transition_valid[:, 1:].unsqueeze(-1)
         ae_loss = (F.mse_loss(ae_pred, ae_target, reduction='none') * ae_valid).sum()
         ae_loss = ae_loss / ae_valid.sum().clamp_min(1.0)
@@ -209,10 +217,16 @@ class Trainer:
         # thật, còn nhánh thứ nhất buộc prior đoán được từ quá khứ. Trọng
         # số 0.1 cho posterior là để encoder không bị ngợp vì nhiệm vụ chính
         # là làm prior đoán tốt.
-        kl_prior = _kl_normal(prior_mu, prior_lv,
-                              post_mu.detach(), post_lv.detach()).sum(-1)
-        kl_post = _kl_normal(post_mu, post_lv,
-                             prior_mu.detach(), prior_lv.detach()).sum(-1)
+        if m.latent_kind == 'categorical':
+            kl_prior = _kl_categorical(
+                prior_mu, post_mu.detach(), m.cat_classes)
+            kl_post = _kl_categorical(
+                post_mu, prior_mu.detach(), m.cat_classes)
+        else:
+            kl_prior = _kl_normal(prior_mu, prior_lv,
+                                  post_mu.detach(), post_lv.detach()).sum(-1)
+            kl_post = _kl_normal(post_mu, post_lv,
+                                 prior_mu.detach(), prior_lv.detach()).sum(-1)
         kl_prior = torch.maximum(kl_prior, kl_prior.new_tensor(tc.free_nats))
         kl_post = torch.maximum(kl_post, kl_post.new_tensor(tc.free_nats))
         # Mask out row 0 from transition KL (boundary-invalid).
