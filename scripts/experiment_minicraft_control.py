@@ -42,7 +42,7 @@ TARGET_ITEM = {"T_wood": "wood", "T_tools": "stone_pickaxe", "T_iron": "iron"}
 
 
 def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
-              bc_weight=1.0, policy_lr=1e-3, seed=0, device="cpu",
+              bc_weight=1.0, bc_chunk=1, policy_lr=1e-3, seed=0, device="cpu",
               w_policy=0.0, w_value=0.0, entropy_weight=0.0) -> Config:
     cfg = Config(device=device)
     m = cfg.model
@@ -51,6 +51,7 @@ def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
     # The planner is not used for the cloned policy; keep it cheap and valid.
     m.plan_samples, m.plan_elite = 16, 4
     m.bc_weight = float(bc_weight)
+    m.bc_chunk = int(bc_chunk)
     t = cfg.train
     # `Soul.__init__` re-seeds torch with `cfg.train.seed`, so the CLI seed
     # must land here; seeding torch before construction alone is not enough.
@@ -322,6 +323,7 @@ def main():
     ap.add_argument("--hidden-dim", type=int, default=64)
     ap.add_argument("--latent-dim", type=int, default=16)
     ap.add_argument("--bc-weight", type=float, default=1.0)
+    ap.add_argument("--bc-chunk", type=int, default=1)
     ap.add_argument("--w-policy", type=float, default=0.0)
     ap.add_argument("--w-value", type=float, default=0.0)
     ap.add_argument("--entropy-weight", type=float, default=0.0)
@@ -362,7 +364,8 @@ def main():
     np.random.seed(args.seed)
     cfg = build_cfg(hidden_dim=args.hidden_dim, latent_dim=args.latent_dim,
                     seq_len=args.seq_len, seed=args.seed,
-                    bc_weight=args.bc_weight, policy_lr=args.policy_lr,
+                    bc_weight=args.bc_weight, bc_chunk=args.bc_chunk,
+                    policy_lr=args.policy_lr,
                     w_policy=args.w_policy, w_value=args.w_value,
                     entropy_weight=args.entropy_weight,
                     device=args.device)
@@ -495,6 +498,7 @@ def main():
             "seq_len": args.seq_len,
             "updates": args.updates,
             "bc_weight": args.bc_weight,
+            "bc_chunk": args.bc_chunk,
             "w_policy": args.w_policy,
             "w_value": args.w_value,
             "entropy_weight": args.entropy_weight,

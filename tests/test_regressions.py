@@ -2115,6 +2115,54 @@ class BehaviourCloningTests(unittest.TestCase):
             _, _, logits = soul.model.policy_head(h, z, g)
         self.assertEqual(int(logits.argmax(-1)), 3)
 
+    def test_bc_chunk_is_opt_in_and_learns_chunked_targets(self):
+        import torch
+
+        self.assertEqual(ModelConfig().bc_chunk, 1)
+        for value in (0, -1, True, 1.5):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, 'bc_chunk'):
+                    ModelConfig(bc_chunk=value)
+
+        cfg = Config(device='cpu')
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = cfg.model.discrete_dim = 5
+        cfg.model.plan_samples, cfg.model.plan_elite = 4, 2
+        cfg.model.bc_weight = 1.0
+        cfg.model.bc_chunk = 3
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        cfg.train.updates_per_batch = 1
+        cfg.train.imagine_horizon = 1
+        cfg.train.policy_lr = 1e-2
+        cfg.train.w_policy = 0.0
+        cfg.train.w_value = 0.0
+        cfg.train.entropy_weight = 0.0
+        soul = Soul(cfg)
+
+        # Execution path still returns a flat (..., discrete_dim) logits tensor.
+        h = torch.zeros(1, cfg.model.hidden_dim)
+        z = torch.zeros(1, cfg.model.latent_dim)
+        g = torch.zeros(1, cfg.model.goal_dim)
+        with torch.no_grad():
+            _, _, logits = soul.model.policy_head(h, z, g)
+            chunked = soul.model.policy_head.logits_chunk(h, z, g)
+        self.assertEqual(tuple(logits.shape), (1, cfg.model.discrete_dim))
+        self.assertEqual(tuple(chunked.shape),
+                         (1, cfg.model.bc_chunk, cfg.model.discrete_dim))
+
+        batch = _constant_discrete_batch(cfg, target=3)
+        torch.manual_seed(0)
+        first = soul.trainer.update(batch)['bc']
+        for _ in range(79):
+            last = soul.trainer.update(batch)
+        self.assertLess(last['bc'], first)
+        self.assertLess(last['bc'], 0.05)
+        with torch.no_grad():
+            _, _, logits = soul.model.policy_head(h, z, g)
+        self.assertEqual(int(logits.argmax(-1)), 3)
+
 
 def _constant_discrete_batch(cfg, target=3):
     b, seq = 2, cfg.train.seq_len

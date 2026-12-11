@@ -389,16 +389,29 @@ class PolicyHead(nn.Module):
     """
 
     def __init__(self, hidden, latent, action_dim, goal_dim, discrete_dim,
-                 min_std: float = MIN_STD):
+                 min_std: float = MIN_STD, bc_chunk: int = 1):
         super().__init__()
         self.action_dim = action_dim
         self.discrete_dim = discrete_dim
         self.cont_dim = action_dim - discrete_dim
         self.min_std = float(min_std)
+        self.bc_chunk = int(bc_chunk)
         d_in = hidden + latent + goal_dim
         self.to_mean = mlp([d_in, hidden, self.cont_dim]) if self.cont_dim else None
         self.to_logstd = nn.Linear(d_in, self.cont_dim) if self.cont_dim else None
-        self.to_logits = mlp([d_in, hidden, discrete_dim]) if discrete_dim else None
+        out = discrete_dim * self.bc_chunk if discrete_dim else 0
+        self.to_logits = mlp([d_in, hidden, out]) if out else None
+
+    def _reshape_logits(self, logits):
+        if logits is None or self.bc_chunk <= 1:
+            return logits
+        return logits.view(*logits.shape[:-1], self.bc_chunk, self.discrete_dim)
+
+    def logits_chunk(self, h, z, goal):
+        if self.to_logits is None:
+            return None
+        x = torch.cat([h, z, goal], dim=-1)
+        return self._reshape_logits(self.to_logits(x))
 
     def forward(self, h, z, goal):
         x = torch.cat([h, z, goal], dim=-1)
@@ -416,6 +429,11 @@ class PolicyHead(nn.Module):
             mean = x.new_empty((*x.shape[:-1], 0))
             logstd = x.new_empty((*x.shape[:-1], 0))
         logits = self.to_logits(x) if self.to_logits is not None else None
+        # Chunked heads emit (..., k, discrete_dim); execution always uses
+        # the first step, the rest only provide BC targets.
+        logits = self._reshape_logits(logits)
+        if logits is not None and self.bc_chunk > 1:
+            logits = logits[..., 0, :]
         return mean, logstd, logits
 
     def sample(self, mean, logstd, logits, deterministic=False):
@@ -533,7 +551,8 @@ class SoulModel(nn.Module):
                                                  m.action_dim)
         self.policy_head = PolicyHead(m.hidden_dim, m.latent_dim, m.action_dim,
                                       self.goal_dim, m.discrete_dim,
-                                      min_std=m.min_policy_std)
+                                      min_std=m.min_policy_std,
+                                      bc_chunk=getattr(m, 'bc_chunk', 1))
         self.value_head = ValueHead(m.hidden_dim, m.latent_dim, self.goal_dim)
 
     def num_parameters(self) -> int:

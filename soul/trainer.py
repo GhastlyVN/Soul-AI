@@ -386,9 +386,21 @@ class Trainer:
         # the action that *produced* the current state (a backward model).
         bc_w = float(getattr(self.cfg.model, 'bc_weight', 0.0))
         if bc_w > 0.0 and m.policy_head.discrete_dim and seq > 1:
-            _, _, bc_logits = m.policy_head(h_seq[:, :-1], z_seq[:, :-1],
-                                            goal_t[:, :-1])
-            bc_target = actions[:, 1:].argmax(-1)
+            chunk = int(getattr(self.cfg.model, 'bc_chunk', 1))
+            chunk = max(1, min(chunk, actions.shape[1] - 1))
+            if chunk == 1:
+                _, _, bc_logits = m.policy_head(h_seq[:, :-1], z_seq[:, :-1],
+                                                goal_t[:, :-1])
+                bc_target = actions[:, 1:].argmax(-1)
+            else:
+                # Chunk>1: one state predicts the next `chunk` actions, so
+                # drop the last chunk-1 states that have no full window.
+                n = h_seq.shape[1] - chunk
+                bc_logits = m.policy_head.logits_chunk(
+                    h_seq[:, :n], z_seq[:, :n], goal_t[:, :n])
+                bc_target = torch.stack(
+                    [actions[:, 1 + d:1 + d + n].argmax(-1)
+                     for d in range(chunk)], dim=-1)
             bc_loss = F.cross_entropy(
                 bc_logits.reshape(-1, bc_logits.shape[-1]),
                 bc_target.reshape(-1),

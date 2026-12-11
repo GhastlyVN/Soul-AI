@@ -575,6 +575,26 @@ but it did not produce stone_pickaxe and made reward worse.
 Decision: close this mixed-replay curriculum variant for this learner/objective.
 Transfer of the wood subskill did not compose into T_tools control.
 
+### Pre-registered: action-chunk BC (sequence objective, same observer)
+
+Failure mode after capacity/curriculum: BC fits per-step labels but compounding
+error breaks multi-step T_tools control (fit without control). Smallest
+objective change: predict a short action chunk from the same latent state.
+
+- Config/code (opt-in, default unchanged): bc_chunk (default 1 = current).
+  When bc_chunk=k>1, policy head emits k discrete logit vectors from (h,z,goal)
+  and BC loss averages cross-entropy over t+1..t+k; execution still applies argmax
+  of the first step (no planner/env change). Continuous BC remains unsupported.
+- Arms: A control bc_chunk=1; B bc_chunk=4 (covers the observed 4-step craft
+  motif; short to limit exposure). Same data (T_tools, 240 seeds), same updates
+  (3000), same 64/16 model, seed 0.
+- Eval block: **1440-1459 (fresh)**. Smoke only 1086-1087.
+- Primary: B vs A success lower 95 > 0. Secondary: reward/target lower 95 > 0.
+- Reading: pass = chunking reduces compounding for this contract; fail = close
+  chunked-BC variant on this observer/learner and move to env-step RL or a
+  different observation contract. Do not sweep k on eval blocks.
+
+
 ---
 
 ## Result: two-hot reward/value heads FAILED (seed 2)

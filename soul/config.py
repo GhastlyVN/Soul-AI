@@ -106,6 +106,9 @@ class ModelConfig:
     # hanh vi cu). Dung cho bai co hanh dong roi rac: policy hoc truc tiep
     # tu hanh dong da ghi, khong cho doi actor-critic tuong tuong.
     bc_weight: float = 0.0
+    # 1 = current one-step BC. k>1 = predict k future actions from one state
+    # (action chunking); only the first action is executed. Opt-in, default 1.
+    bc_chunk: int = 1
     # False = reward/continue heads nhan (h, z) nhu cu. True = them goal_dim
     # vao dau vao, giong Dreamer: reward va continue cung dieu kien len muc
     # tieu, khong chi value. Checkpoint cu mac dinh False; doi default chi
@@ -177,6 +180,11 @@ class ModelConfig:
                 or not math.isfinite(self.bc_weight)
                 or self.bc_weight < 0):
             raise ValueError('bc_weight must be a non-negative finite number')
+
+        if (isinstance(self.bc_chunk, bool)
+                or not isinstance(self.bc_chunk, int)
+                or self.bc_chunk < 1):
+            raise ValueError('bc_chunk must be a positive integer')
         if not isinstance(self.goal_conditioned_heads, bool):
             raise ValueError('goal_conditioned_heads must be a boolean')
         if self.latent_kind not in ('gaussian', 'categorical'):
