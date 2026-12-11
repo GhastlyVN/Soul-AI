@@ -2164,6 +2164,62 @@ class BehaviourCloningTests(unittest.TestCase):
         self.assertEqual(int(logits.argmax(-1)), 3)
 
 
+    def test_real_rl_trains_policy_head_only(self):
+        import torch
+
+        from scripts import experiment_minicraft_control as harness
+
+        RealEnv = harness.MiniCraftEnv
+
+        class RewardShapedEnv:
+            # Real MiniCraft env plus a deterministic reward sign flip, so a
+            # 3-step episode has non-zero return variance and REINFORCE has
+            # signal to learn from.
+            def __init__(self, *args, **kwargs):
+                self._env = RealEnv(*args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._env, name)
+
+            def observe(self):
+                return self._env.observe()
+
+            def step(self, action):
+                obs, reward, done, info = self._env.step(action)
+                shaped = reward + (0.1 if self._env.tick % 2 else -0.1)
+                return obs, shaped, done, info
+
+        cfg = Config(device='cpu')
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = cfg.model.discrete_dim = 9
+        cfg.model.plan_samples, cfg.model.plan_elite = 4, 2
+        cfg.train.policy_lr = 1e-2
+        soul = Soul(cfg)
+        policy_before = [p.detach().clone()
+                         for p in soul.model.policy_head.parameters()]
+        encoder_before = [p.detach().clone()
+                          for p in soul.model.encoder.parameters()]
+
+        with self.assertRaisesRegex(ValueError, 'episodes'):
+            harness.train_real_rl(soul, [0], episodes=0, max_ticks=5,
+                                  max_steps=2)
+        with patch.object(harness, 'MiniCraftEnv', RewardShapedEnv):
+            stats = harness.train_real_rl(soul, [0, 1], episodes=2,
+                                          max_ticks=5, max_steps=3)
+        self.assertEqual(stats['episodes'], 2)
+        self.assertGreater(stats['steps'], 0)
+        self.assertTrue(np.isfinite(stats['loss_last20_mean']))
+        self.assertTrue(any(
+            not torch.equal(before, after) for before, after
+            in zip(policy_before, soul.model.policy_head.parameters())))
+        self.assertTrue(all(
+            torch.equal(before, after) for before, after
+            in zip(encoder_before, soul.model.encoder.parameters())))
+        # The rollout-time planner override must be restored.
+        self.assertEqual(soul.cfg.model.plan_samples, 4)
+
+
 def _constant_discrete_batch(cfg, target=3):
     b, seq = 2, cfg.train.seq_len
     obs = np.ones((b, seq + 1, cfg.obs.max_features), np.float32)

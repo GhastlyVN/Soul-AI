@@ -757,6 +757,36 @@ Gaussian and categorical arms are compared the same way. A variant that samples
 the latent at inference is a different treatment and needs a new pre-registration
 and a fresh eval block; do not re-run 11300-11319.
 
+## Pre-registered: real-env-step REINFORCE on the cloned policy (item I, phase 3)
+
+All imitation and offline-actor variants closed the same way: the policy fits
+labels but does not turn a 7x7 view into T_tools control. The remaining
+objective change allowed by the line is real environment interaction. Smallest
+version: keep the encoder, RSSM and BC data fixed, and update only the policy
+head from true MiniCraft returns.
+
+- Config/code (opt-in, default unchanged): `--rl-episodes N` (default 0 = off),
+  `--rl-max-steps 120`, `--rl-gamma 0.99`; `--policy-lr` unchanged (1e-3).
+  After BC, roll the policy stochastically on train seeds (planner off, safety
+  controller unchanged), record `(h, z, goal, applied_action, reward)`, and
+  apply one REINFORCE update per episode with returns-to-go normalised per
+  episode (mean 0, std 1 when non-zero). Encoder and dynamics are frozen; only
+  `policy_head` parameters move. Evaluation is unchanged (argmax, no planner).
+- Arms: A control, BC only (`--rl-episodes 0`); B BC + 4000 real-env episodes
+  of RL on train seeds 0-239 (each seed revisited cyclically under the changing
+  policy). Same T_tools data (240 seeds), same 3000 updates, 64/16 model,
+  seed 0, `bc_chunk=1` for both arms.
+- Budget: at the measured ~6578 env steps/s and at most 120 steps/episode,
+  arm B is about 480k real env steps (roughly 1.5-2 min of rollout), a probe
+  rather than a scaling run.
+- Eval block: **1460-1479 (fresh)**. Smoke only 1088-1089.
+- Primary: B vs A success lower 95 > 0 (paired, same block).
+  Secondary: reward and target lower 95 > 0.
+- Reading: pass = real rewards move the cloned policy on fresh seeds; fail =
+  close this learner/observer for RL too, with the current 7x7 contract. Do not
+  tune N, gamma, learning rate or entropy on new eval blocks; a different
+  observation contract or a different learner needs its own pre-registration.
+
 ## Explicit do-not-do
 
 - Do not chase position feedback on Pendulum; it is saturated.

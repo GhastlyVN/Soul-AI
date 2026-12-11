@@ -215,6 +215,99 @@ def train(soul: Soul, updates: int) -> dict:
     }
 
 
+def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
+                  max_steps: int, task: str = TASK,
+                  gamma: float = 0.99) -> dict:
+    """REINFORCE on real env steps, policy head only.
+
+    Rollouts sample from the cloned policy (the world-model planner is off);
+    each update re-scores the applied action from the stored (h, z, goal) with
+    the real discounted return. Encoder and dynamics stay frozen, so this
+    isolates "do real env rewards move the policy" from representation drift.
+    """
+    if episodes < 1:
+        raise ValueError("episodes must be positive")
+    if max_steps < 1:
+        raise ValueError("max_steps must be positive")
+    optimizer = torch.optim.Adam(soul.model.policy_head.parameters(),
+                                 lr=float(soul.cfg.train.policy_lr))
+    saved_plan_samples = soul.cfg.model.plan_samples
+    soul.cfg.model.plan_samples = 0  # sample from the policy; do not plan
+    safety = MiniCraftSafetyController()
+    history = []
+    successes = steps_total = 0
+    started = time.perf_counter()
+    try:
+        for index in range(episodes):
+            seed = int(seeds[index % len(seeds)])
+            env = MiniCraftEnv(seed=seed, max_ticks=max_ticks)
+            obs = env.observe()
+            soul.reset_state()
+            soul.set_goal(np.zeros(soul.cfg.model.goal_dim, np.float32))
+            rows = []
+            steps = 0
+            success = False
+            while not env.done and steps < max_steps:
+                action = int(np.argmax(soul.act(obs, deterministic=False)))
+                # `act` runs under no_grad; keep the exact state it used.
+                h = soul._h.detach()
+                z = soul._z.detach()
+                goal = torch.as_tensor(soul._goal, device=soul.device)
+                decision = safety.filter(obs, action)
+                applied = int(decision.applied_action)
+                next_obs, reward, done, info = env.step(applied)
+                steps += 1
+                rows.append((h, z, goal, applied, float(reward)))
+                onehot = np.eye(ACTIONS, dtype=np.float32)[applied]
+                soul.observe(next_obs, onehot, float(reward), bool(done),
+                             applied_action=onehot, record=False)
+                obs = next_obs
+                success = bool(info.get("task_success", {}).get(task, False))
+                if success:
+                    break
+            returns = []
+            running = 0.0
+            for *_, reward in reversed(rows):
+                running = reward + gamma * running
+                returns.append(running)
+            returns.reverse()
+            ret = np.asarray(returns, dtype=np.float64)
+            advantage = ret - ret.mean()
+            scale = ret.std()
+            if scale > 1e-8:
+                advantage = advantage / scale
+            optimizer.zero_grad(set_to_none=True)
+            h_all = torch.cat([row[0] for row in rows], dim=0)
+            z_all = torch.cat([row[1] for row in rows], dim=0)
+            goal_all = torch.cat([row[2] for row in rows], dim=0)
+            acts = torch.as_tensor([row[3] for row in rows], device=soul.device)
+            _, _, logits = soul.model.policy_head(h_all, z_all, goal_all)
+            logp = -torch.nn.functional.cross_entropy(
+                logits, acts, reduction="none")
+            loss = -(logp * torch.as_tensor(
+                advantage, dtype=torch.float32, device=soul.device)).mean()
+            loss.backward()
+            optimizer.step()
+            history.append(float(loss.item()))
+            steps_total += steps
+            successes += int(success)
+            if index % 100 == 0 or index == episodes - 1:
+                print(f"[rl] {index + 1}/{episodes} steps={steps_total} "
+                      f"success={successes} loss={history[-1]:.3f} "
+                      f"{time.perf_counter() - started:.0f}s", flush=True)
+    finally:
+        soul.cfg.model.plan_samples = saved_plan_samples
+    return {
+        "episodes": episodes,
+        "steps": steps_total,
+        "policy_success": successes / episodes,
+        "loss_first20_mean": float(np.mean(history[:20])),
+        "loss_last20_mean": float(np.mean(history[-20:])),
+        "gamma": gamma,
+        "wall_seconds": time.perf_counter() - started,
+    }
+
+
 def run_episode(soul, arm: str, seed: int, max_ticks: int,
                 expert=None, task: str = TASK) -> dict:
     env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
@@ -328,6 +421,10 @@ def main():
     ap.add_argument("--w-value", type=float, default=0.0)
     ap.add_argument("--entropy-weight", type=float, default=0.0)
     ap.add_argument("--policy-lr", type=float, default=1e-3)
+    ap.add_argument("--rl-episodes", type=int, default=0,
+                    help="real-env REINFORCE episodes after BC (0 = off)")
+    ap.add_argument("--rl-max-steps", type=int, default=120)
+    ap.add_argument("--rl-gamma", type=float, default=0.99)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--out", default="results/minicraft_brain_control.json")
@@ -359,6 +456,12 @@ def main():
         ap.error("stage1-updates must be non-negative")
     if args.stage1_task == args.task:
         ap.error("stage1-task must differ from --task")
+    if args.rl_episodes < 0:
+        ap.error("rl-episodes must be non-negative")
+    if args.rl_episodes and args.rl_max_steps < 1:
+        ap.error("rl-max-steps must be positive when rl-episodes is on")
+    if not 0.0 < args.rl_gamma <= 1.0:
+        ap.error("rl-gamma must be in (0, 1]")
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -425,6 +528,15 @@ def main():
     print(f"[replay] {added} episodes (skipped {skipped})", flush=True)
 
     trained = train(soul, args.updates)
+
+    rl = None
+    if args.rl_episodes:
+        rl = train_real_rl(soul, train_seeds, episodes=args.rl_episodes,
+                           max_ticks=args.max_ticks,
+                           max_steps=args.rl_max_steps, task=args.task,
+                           gamma=args.rl_gamma)
+        print(f"[rl] {rl['episodes']} episodes, {rl['steps']} real env steps, "
+              f"policy success {rl['policy_success']:.2f}", flush=True)
 
     dagger_rounds = []
     dagger_action_counts = [0] * ACTIONS
@@ -503,6 +615,11 @@ def main():
             "w_value": args.w_value,
             "entropy_weight": args.entropy_weight,
             "policy_lr": args.policy_lr,
+            "rl_episodes": args.rl_episodes,
+            "rl_max_steps": args.rl_max_steps,
+            "rl_gamma": args.rl_gamma,
+            "rl_policy": "on-policy REINFORCE on real env steps after BC; "
+                         "policy head only, frozen encoder/dynamics, sampling",
             "control": "policy argmax, deterministic, no planner",
             "data_policy": "privileged %s expert, stop at first success, "
                            "no padding" % args.task,
@@ -526,6 +643,7 @@ def main():
         },
         "stage1": stage1,
         "training": trained,
+        "rl": rl,
         "dagger": {
             "rounds": dagger_rounds,
             "expert_label_action_counts": dagger_action_counts,
@@ -540,11 +658,18 @@ def main():
         "limits": [
             "Imitation of a privileged full-map expert by a local 7x7 observer.",
             "Single training seed; dev seeds become seen after this run.",
-            "Not autonomous RL and not a skill-promotion or compute claim.",
+            ("BC-only baseline; not autonomous RL."
+             if not args.rl_episodes else
+             "Policy-head-only REINFORCE on real steps; not an autonomy claim."),
+            "Not a skill-promotion or compute claim.",
         ] + ([
             "DAgger labels come from the same privileged expert; the policy "
             "still only observes a 7x7 patch and has no map memory.",
-        ] if args.dagger_rounds else []),
+        ] if args.dagger_rounds else []) + ([
+            "Real-env REINFORCE updates only the policy head on true returns; "
+            "encoder and dynamics stay frozen, exploration is single-seed, "
+            "and the reward is the env's sparse task reward.",
+        ] if args.rl_episodes else []),
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
