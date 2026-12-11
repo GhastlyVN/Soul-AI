@@ -787,6 +787,33 @@ head from true MiniCraft returns.
   tune N, gamma, learning rate or entropy on new eval blocks; a different
   observation contract or a different learner needs its own pre-registration.
 
+## Result: real-env-step REINFORCE — FAIL (wood, not control)
+
+Block 1460-1479, seed 0, T_tools, 240 train seeds, 3000 BC updates, 64/16,
+`bc_chunk=1`. Arm B added 4000 sampled real-env episodes (359,971 env steps,
+gamma 0.99, 828 s of rollout).
+
+| arm | BC first20 -> last20 | success (random) | reward | wood |
+|---|---:|---:|---:|---:|
+| A BC only | 2.147 -> 1.030 | 0/20 (0/20) | -0.68 | 17.7 |
+| B BC + RL | 2.147 -> 1.030 | 0/20 (0/20) | -0.95 | 44.3 |
+
+Paired B vs A: success 0.00 (lower 0.00, 0 wins), reward -0.27 (lower
+-0.79), wood +26.6 (lower -2.25), target 0.00. The primary gate fails and
+the secondary gets worse.
+
+Diagnostics: the RL rollouts never reached a T_tools success in 4000
+episodes, so return variance came only from the environment's per-step
+reward. B learned to break wood (44.3 vs 17.7; 22.0 lower vs random) but not
+to craft the pickaxe, and its mean eval reward fell. The expert still solves
+the task 20/20 on the same block, so the environment is intact; the policy
+head on the frozen 7x7-conditioned state cannot compose the wood subskill
+into the ordered craft.
+
+Decision: close real-env-step REINFORCE for this learner/observer, as the
+pre-registration said. Do not tune episodes, gamma, learning rate or entropy
+on new blocks. Blocks 1460-1479 and smoke 1088-1089 are consumed.
+
 ## Explicit do-not-do
 
 - Do not chase position feedback on Pendulum; it is saturated.
