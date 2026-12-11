@@ -532,13 +532,6 @@ Further work needs a real architectural/objective change (sequence-level
 imitation, reward-driven control with environment steps) or a benchmark built
 for the 7x7 observer, with a new pre-registration. Blocks `1340-1419` are
 consumed; do not keep scaling this learner on new blocks.
-Decision: close the MiniCraft imitation/control line for this learner and
-observation contract. Compute (3x) and capacity (4x parameters) each improve
-the training fit by a similar small amount and neither produces control.
-Further work needs a real architectural/objective change (sequence-level
-imitation, reward-driven control with real environment steps) or a benchmark built
-for the 7x7 observer, with a new pre-registration. Blocks `1340-1419` are
-consumed; do not keep scaling this learner on new blocks.
 
 ### Pre-registered: curriculum BC T_wood -> T_tools (same learner)
 
