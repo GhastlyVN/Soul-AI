@@ -594,6 +594,25 @@ objective change: predict a short action chunk from the same latent state.
   chunked-BC variant on this observer/learner and move to env-step RL or a
   different observation contract. Do not sweep k on eval blocks.
 
+## Result: action-chunk BC — FAIL (no control gain)
+
+Block 1440-1459, seed 0, T_tools, 240 train seeds, 3000 updates, 64/16.
+
+| arm | BC first20 -> last20 | success (random) | reward |
+|---|---:|---:|---:|
+| A chunk=1 | 2.147 -> 1.030 | 0/20 (2/20) | -0.46 |
+| B chunk=4 | 2.146 -> 1.532 | 0/20 (2/20) | -1.43 |
+
+Paired B vs A: success 0.00 (lower 0.00, 0 wins), reward -0.96
+(lower -1.56), target 0.00. Chunking made BC fit worse, not better: the
+multi-step targets are harder for the same state, and control stays 0/20.
+
+Decision: close chunked BC on this observer/learner. Per-step compounding is
+not the binding limit; the objective (imitating a privileged expert through a
+7x7 observer) is. Next work must add real environment interaction (RL with env
+steps) or change the observation contract, not reshape the BC target. Block
+1440-1459 and smoke 1086-1087 are consumed.
+
 
 ---
 
