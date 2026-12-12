@@ -834,6 +834,35 @@ representation gains the grid layout.
   change must alter the observation or the objective.
 - Budget: two 3000-update runs at roughly one minute of BC each plus eval.
 
+### Result: FAIL, closed
+
+Both arms were run on `1480-1499` (20 episodes, seed 0, 3000 updates,
+control then `--patch-conv`; JSONs `results/minicraft_tools_ctrl_1480.json`,
+`results/minicraft_tools_patch_1480.json`,
+`results/minicraft_tools_patch_vs_ctrl_1480.json`). Smoke `1090-1091` was used
+only to check both pipelines, not as evidence.
+
+| metric | control | patch-conv | paired lower 95 |
+|---|---|---|---|
+| success | 0/20 | 0/20 | 0.00 |
+| reward | -0.925 | -0.935 | -0.39 |
+| wood | 19.05 | 23.85 | -18.0 |
+| target | 0 | 0 | 0.00 |
+
+The primary gate fails: no episode reached a T_tools success in either arm and
+the paired lower bound is `0.00`, not `> 0`. The secondary metrics agree
+(reward slightly worse, target flat); wood is the only mean that moves up
+(19.05 to 23.85, wins 6/20) and its interval reaches `-18.0`, so it is not
+evidence of transfer, only the same partial subskill as before.
+
+Decision: close the conv variant on this 7x7 observer and learner. Do not
+sweep kernel sizes, widths, channels or depth on fresh blocks; the code stays
+opt-in (`model.patch_conv`, default off, four tests) because it is a working
+default-off feature, not because it helped. Blocks `1480-1499` and smoke
+`1090-1091` are consumed. Any further MiniCraft work must change the
+observation contract or the objective and start a new pre-registration; the
+next free eval block for this line is `1500-1519` and smoke `1092-1093`.
+
 ## Explicit do-not-do
 
 - Do not chase position feedback on Pendulum; it is saturated.
