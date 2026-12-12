@@ -2219,6 +2219,35 @@ class BehaviourCloningTests(unittest.TestCase):
         # The rollout-time planner override must be restored.
         self.assertEqual(soul.cfg.model.plan_samples, 4)
 
+    def test_real_rl_edges_are_guarded(self):
+        from scripts import experiment_minicraft_control as harness
+
+        cfg = Config(device='cpu')
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = cfg.model.discrete_dim = 9
+        soul = Soul(cfg)
+        soul.model.policy_head.bc_chunk = 2
+        with self.assertRaisesRegex(ValueError, 'bc_chunk'):
+            harness.train_real_rl(soul, [0], episodes=1, max_ticks=5,
+                                  max_steps=2)
+        soul.model.policy_head.bc_chunk = 1
+
+        class DoneEnv:
+            # An episode that is already over has no rows; the update must be
+            # skipped instead of crashing on torch.cat([]).
+            def __init__(self, *args, **kwargs):
+                self.done = True
+
+            def observe(self):
+                return np.zeros(cfg.obs.max_features, np.float32)
+
+        with patch.object(harness, 'MiniCraftEnv', DoneEnv):
+            stats = harness.train_real_rl(soul, [0], episodes=1,
+                                          max_ticks=5, max_steps=2)
+        self.assertEqual(stats['steps'], 0)
+        self.assertTrue(np.isnan(stats['loss_last20_mean']))
+
 
 def _constant_discrete_batch(cfg, target=3):
     b, seq = 2, cfg.train.seq_len

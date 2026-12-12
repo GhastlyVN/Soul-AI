@@ -229,6 +229,9 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
         raise ValueError("episodes must be positive")
     if max_steps < 1:
         raise ValueError("max_steps must be positive")
+    if int(getattr(soul.model.policy_head, "bc_chunk", 1)) > 1:
+        raise ValueError("bc_chunk must be 1: REINFORCE re-scores one "
+                         "action per step, not a chunk")
     optimizer = torch.optim.Adam(soul.model.policy_head.parameters(),
                                  lr=float(soul.cfg.train.policy_lr))
     saved_plan_samples = soul.cfg.model.plan_samples
@@ -265,6 +268,8 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
                 success = bool(info.get("task_success", {}).get(task, False))
                 if success:
                     break
+            if not rows:  # env can already be done at t=0
+                continue
             returns = []
             running = 0.0
             for *_, reward in reversed(rows):
@@ -301,8 +306,8 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
         "episodes": episodes,
         "steps": steps_total,
         "policy_success": successes / episodes,
-        "loss_first20_mean": float(np.mean(history[:20])),
-        "loss_last20_mean": float(np.mean(history[-20:])),
+        "loss_first20_mean": float(np.mean(history[:20])) if history else float("nan"),
+        "loss_last20_mean": float(np.mean(history[-20:])) if history else float("nan"),
         "gamma": gamma,
         "wall_seconds": time.perf_counter() - started,
     }
