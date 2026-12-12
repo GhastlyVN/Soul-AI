@@ -212,7 +212,21 @@ class Soul:
         """Ma hoa quan sat bang CUNG thang da dung luc nap du lieu."""
         if self.obs_norm:
             observation = apply_norm(observation, self.obs_norm)
-        return self.enc.encode(observation, **kwargs)
+        enc = self.enc.encode(observation, **kwargs)
+        self._attach_patch_encoder()
+        return enc
+
+    def _attach_patch_encoder(self):
+        """Point the optional conv branch at the patch cells once the schema exists."""
+        enc = self.model.encoder
+        if not getattr(enc, 'patch_conv', False) or int(enc.patch_idx[0]) >= 0:
+            return
+        names = self.enc._schema
+        slots = [names.get(f'patch[{r}][{c}]')
+                 for r in range(enc.PATCH_SIZE) for c in range(enc.PATCH_SIZE)]
+        if any(slot is None for slot in slots):
+            return
+        enc.set_patch_slots(slots)
 
     # -----------------------------------------------------------------
     def set_goal(self, goal: np.ndarray):

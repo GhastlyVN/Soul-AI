@@ -43,11 +43,14 @@ TARGET_ITEM = {"T_wood": "wood", "T_tools": "stone_pickaxe", "T_iron": "iron"}
 
 def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
               bc_weight=1.0, bc_chunk=1, policy_lr=1e-3, seed=0, device="cpu",
-              w_policy=0.0, w_value=0.0, entropy_weight=0.0) -> Config:
+              w_policy=0.0, w_value=0.0, entropy_weight=0.0,
+              patch_conv=False) -> Config:
     cfg = Config(device=device)
     m = cfg.model
     m.hidden_dim, m.latent_dim = hidden_dim, latent_dim
     m.action_dim = m.discrete_dim = ACTIONS
+    # Opt-in spatial patch branch; default run keeps the current learner.
+    m.patch_conv = bool(patch_conv)
     # The planner is not used for the cloned policy; keep it cheap and valid.
     m.plan_samples, m.plan_elite = 16, 4
     m.bc_weight = float(bc_weight)
@@ -425,6 +428,9 @@ def main():
     ap.add_argument("--w-policy", type=float, default=0.0)
     ap.add_argument("--w-value", type=float, default=0.0)
     ap.add_argument("--entropy-weight", type=float, default=0.0)
+    ap.add_argument("--patch-conv", action="store_true",
+                    help="add a 3x3 spatial conv branch over the 7x7 patch "
+                         "(opt-in; default off)")
     ap.add_argument("--policy-lr", type=float, default=1e-3)
     ap.add_argument("--rl-episodes", type=int, default=0,
                     help="real-env REINFORCE episodes after BC (0 = off)")
@@ -476,7 +482,8 @@ def main():
                     policy_lr=args.policy_lr,
                     w_policy=args.w_policy, w_value=args.w_value,
                     entropy_weight=args.entropy_weight,
-                    device=args.device)
+                    device=args.device,
+                    patch_conv=args.patch_conv)
     soul = Soul(cfg)
 
     train_seeds = list(range(args.train_seed_start,

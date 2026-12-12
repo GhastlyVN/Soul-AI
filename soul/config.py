@@ -55,6 +55,10 @@ class ModelConfig:
     latent_kind: str = 'gaussian'
     # So lop moi nhom khi latent_kind="categorical"; latent_dim phai chia het.
     cat_classes: int = 4
+    # Spatial 7x7 patch encoder (opt-in, default off). A 3x3 convolution reads
+    # the MiniCraft `patch` cells as a grid instead of only as 49 flat features;
+    # the flat values are still in the input, this branch only adds the layout.
+    patch_conv: bool = False
 
     # --- Hành động ---
     action_dim: int = 4

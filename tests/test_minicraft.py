@@ -2,11 +2,15 @@ import unittest
 import time
 
 import numpy as np
+import torch
 
 from minicraft import (
     GRASS, LAVA, STONE, TREE, MiniCraftEnv, MiniCraftExpert,
 )
+from soul.config import Config
+from soul.model import SoulModel
 from soul.obs import ObsEncoder
+from soul.soul import Soul
 
 
 class MiniCraftObservationTests(unittest.TestCase):
@@ -41,6 +45,53 @@ class MiniCraftObservationTests(unittest.TestCase):
         self.assertEqual(encoder.schema, {"legacy": 0})
         self.assertEqual(encoded["mask"][0], 1.0)
         self.assertAlmostEqual(encoded["values"][0], 2 / 3)
+
+
+class PatchConvEncoderTests(unittest.TestCase):
+    def _soul(self, patch_conv):
+        cfg = Config(device="cpu")
+        cfg.model.hidden_dim = 16
+        cfg.model.latent_dim = 4
+        cfg.model.patch_conv = patch_conv
+        return Soul(cfg)
+
+    def _encoded_input(self, soul):
+        encoded = soul._encode_observation(MiniCraftEnv(seed=0).observe())
+        return torch.cat(
+            [torch.from_numpy(encoded[key]).float().unsqueeze(0)
+             for key in ("values", "mask", "text")], dim=-1)
+
+    def test_patch_slots_are_bound_from_the_observation_schema(self):
+        soul = self._soul(patch_conv=True)
+        self.assertLess(int(soul.model.encoder.patch_idx[0]), 0)
+        self._encoded_input(soul)
+        expected = [soul.enc.schema[f"patch[{r}][{c}]"]
+                    for r in range(7) for c in range(7)]
+        self.assertEqual(soul.model.encoder.patch_idx.tolist(), expected)
+
+    def test_patch_branch_adds_spatial_features(self):
+        soul = self._soul(patch_conv=True)
+        obs = self._encoded_input(soul)
+        encoder = soul.model.encoder
+        with torch.no_grad():
+            on, _ = encoder(obs)
+            saved = encoder.patch_idx.clone()
+            encoder.patch_idx.fill_(-1)  # same weights, branch detached
+            off, _ = encoder(obs)
+            encoder.patch_idx.copy_(saved)
+        self.assertFalse(torch.allclose(on, off))
+
+    def test_patch_branch_is_off_by_default(self):
+        cfg = Config(device="cpu")
+        model = SoulModel(
+            cfg, cfg.obs.max_features * 2 + cfg.obs.text_buckets)
+        self.assertFalse(model.encoder.patch_conv)
+        self.assertNotIn("encoder.patch_net.0.weight", model.state_dict())
+
+    def test_patch_slots_reject_the_wrong_cell_count(self):
+        soul = self._soul(patch_conv=True)
+        with self.assertRaisesRegex(ValueError, "49"):
+            soul.model.encoder.set_patch_slots([0] * 48)
 
 
 class MiniCraftStateTests(unittest.TestCase):

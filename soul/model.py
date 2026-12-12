@@ -143,16 +143,46 @@ LOGVAR_HI_DEFAULT = LOGVAR_HI
 class Encoder(nn.Module):
     """Quan sat -> phan bo an. CHI dung khi huan luyen."""
 
+    # MiniCraft's `patch` observation is 7x7, one cell per block in view.
+    PATCH_SIZE = 7
+    PATCH_CELLS = PATCH_SIZE * PATCH_SIZE
+
     def __init__(self, in_dim: int, hidden: int, latent: int,
-                 logvar_hi: float = None):
+                 logvar_hi: float = None, patch_conv: bool = False):
         super().__init__()
         self.logvar_hi = LOGVAR_HI_DEFAULT if logvar_hi is None else logvar_hi
         self.net = mlp([in_dim, hidden, hidden])
         self.to_mu = nn.Linear(hidden, latent)
         self.to_logvar = nn.Linear(hidden, latent)
+        # Opt-in spatial branch: the encoder cannot know where the patch cells
+        # are until the observation schema exists, so the slot buffer starts
+        # invalid and `set_patch_slots` fills it after the first encode.
+        self.patch_conv = bool(patch_conv)
+        if self.patch_conv:
+            self.register_buffer(
+                'patch_idx', torch.full((self.PATCH_CELLS,), -1, dtype=torch.long))
+            self.patch_net = nn.Sequential(
+                nn.Conv2d(1, 8, 3, padding=1),
+                nn.SiLU(),
+                nn.Flatten(),
+                nn.Linear(8 * self.PATCH_CELLS, hidden),
+            )
+
+    def set_patch_slots(self, slots) -> None:
+        """Bind the flat feature indices of `patch[r][c]`, row-major."""
+        if not self.patch_conv:
+            return
+        idx = torch.as_tensor(list(slots), dtype=torch.long, device=self.patch_idx.device)
+        if idx.numel() != self.PATCH_CELLS:
+            raise ValueError(
+                f'patch encoder needs {self.PATCH_CELLS} cells, got {idx.numel()}')
+        self.patch_idx.copy_(idx)
 
     def forward(self, obs: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         h = self.net(obs)
+        if self.patch_conv and int(self.patch_idx[0]) >= 0:
+            cells = obs[:, self.patch_idx].reshape(-1, 1, self.PATCH_SIZE, self.PATCH_SIZE)
+            h = h + self.patch_net(cells)
         return self.to_mu(h), self.to_logvar(h).clamp(LOGVAR_LO, self.logvar_hi)
 
 
@@ -533,7 +563,8 @@ class SoulModel(nn.Module):
         # phai hard-code trong module — de con quet duoc bien nay.
         import math as _math
         _lv_hi = float(2.0 * _math.log(max(cfg.train.latent_std_max, 1e-3)))
-        self.encoder = Encoder(in_dim, m.hidden_dim, m.latent_dim, _lv_hi)
+        self.encoder = Encoder(in_dim, m.hidden_dim, m.latent_dim, _lv_hi,
+                               patch_conv=bool(getattr(m, 'patch_conv', False)))
         self.dynamics = Dynamics(m.hidden_dim, m.latent_dim, m.action_dim,
                                 logvar_hi=_lv_hi, latent_kind=m.latent_kind,
                                 cat_classes=m.cat_classes)

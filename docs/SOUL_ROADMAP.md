@@ -810,6 +810,30 @@ unused blocks for this line are eval `1480-1499` and smoke `1090-1091`; use
 them only under a new pre-registration that changes the learner or the
 observation contract.
 
+## Pre-registered: spatial 7x7 patch encoder (opt-in conv branch)
+
+The 7x7 observer is flattened into 49 independent MLP features, so the learner
+never sees which cells are neighbours. Smallest observation-contract change: a
+3x3 conv branch over the same cells, added to the encoder hidden state. The flat
+features stay, so the data, environment and objective are unchanged; only the
+representation gains the grid layout.
+
+- Code (opt-in, default unchanged): `model.patch_conv` / `--patch-conv`. The
+  encoder adds `Conv2d(1, 8, 3, padding=1) -> SiLU -> Linear(8*49, hidden)` to
+  `h` before `to_mu`/`to_logvar`. The 49 flat slots are bound from the schema
+  names `patch[r][c]` on the first encode after `freeze_schema`; nothing in the
+  env, replay or eval changes.
+- Arms: A control (default), B `--patch-conv`. Same `T_tools` data (240 train
+  seeds), 3000 BC updates, 64/16 model, seed 0, `bc_chunk=1`, same flags.
+- Eval block **1480-1499 (fresh)**, 20 episodes. Smoke only **1090-1091**.
+- Primary: B vs A success lower 95 > 0 (paired, same block). Secondary:
+  reward and target lower 95 > 0.
+- Reading: pass = the grid layout is usable by this learner; keep the branch
+  opt-in and pre-register any scaling. Fail = close the conv variant on this
+  observer/learner; do not sweep kernel sizes or widths on new blocks. The next
+  change must alter the observation or the objective.
+- Budget: two 3000-update runs at roughly one minute of BC each plus eval.
+
 ## Explicit do-not-do
 
 - Do not chase position feedback on Pendulum; it is saturated.
