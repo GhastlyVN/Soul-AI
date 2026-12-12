@@ -28,7 +28,7 @@ Protocol (unchanged from `docs/PLAN_VALUE_RESULTS.md`):
 | F | Reward/value use MSE instead of symlog + two-hot | **Real, deferred** | Changes head output shape and checkpoint format, needs full retrain. Own pre-registered track. |
 | G | Reward/continue are not goal-conditioned | **Real, deferred** | Checkpoint format + retrain, same reason as F. |
 | H | Grid observation is flattened into 256 slots | **Real for MiniCraft, deferred** | Needs a spatial encoder and its own benchmark; not a Pendulum change. |
-| I | The brain never controls MiniCraft | **Measured, capped by the learner** | `T_wood` imitation 15-30% over four blocks; `T_tools`/`T_iron` 0/20 (does not even fit the longer demos: BC 2.15→1.03). Imagined actor: no effect at `w_policy=1`, destructive at 1000. |
+| I | The brain never controls MiniCraft | **Measured, capped by the learner** | `T_wood` imitation 15-30% over four blocks; `T_tools`/`T_iron` 0/20 (does not even fit the longer demos: BC 2.15→1.03). Imagined actor: no effect at `w_policy=1`, destructive at 1000. Real-env REINFORCE (4000 sampled episodes): 0/20 and more wood broken, no craft (below). |
 | J | Memory/skills are heuristic and not trained | Deferred | Needs an architecture decision before code. |
 | K | No exploration / calibrated OOD | Deferred | Needs a calibrated `surprise` first. |
 | L | Single checkpoint / single environment | Acknowledged | Multi-seed holdout blocks already used; multi-env is Tier 3. |
@@ -805,7 +805,10 @@ into the ordered craft.
 
 Decision: close real-env-step REINFORCE for this learner/observer, as the
 pre-registration said. Do not tune episodes, gamma, learning rate or entropy
-on new blocks. Blocks 1460-1479 and smoke 1088-1089 are consumed.
+on new blocks. Blocks 1460-1479 and smoke 1088-1089 are consumed. The next
+unused blocks for this line are eval `1480-1499` and smoke `1090-1091`; use
+them only under a new pre-registration that changes the learner or the
+observation contract.
 
 ## Explicit do-not-do
 
