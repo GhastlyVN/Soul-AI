@@ -1,5 +1,37 @@
 # Soul-AI roadmap after the external audit
 
+## Pre-registered: direct observation path into the policy head (`policy_obs`)
+
+The MiniCraft line is closed for the current learner + 7x7 observer, except for
+a change to the objective or the observation contract with fresh
+pre-registration. This is that allowed variant: the policy's input contract
+changes, the objective does not.
+
+Diagnostics on train-range seeds only (no eval block consumed): on the same
+T_tools demos and labels, a fresh MLP on the encoder latent `z` reaches 0/10
+seen-seed rollouts while `z + raw observation` reaches 6/10 (raw alone 1/10;
+Soul BC policy 0/10 with craft-7 recall 0.0). The bottleneck is the policy
+input, not the information in the observation.
+
+- Change (opt-in, default off): `model.policy_obs` / `--policy-obs`
+  concatenates the encoded observation vector (values+mask+text) into
+  `PolicyHead`'s input; imagined/planner steps pass `obs=None` (zeros).
+- Arms: A control (default BC), B `--policy-obs`. Same task T_tools, 240
+  train seeds 0-239, 3000 updates, 64/16, seed 0, `bc_chunk=1`,
+  `--policy-lr 1e-3`.
+- Eval block: **`1500-1519` (fresh)**. Smoke: **`1092-1093`**, plumbing only,
+  not scored as an arm.
+- Primary gate: brain vs seeded random success, paired bootstrap lower 95
+  `> 0` (`rng=np.random.default_rng(7)`, 2000 draws, sorted lower index 49).
+  Secondary: mean episode reward and target item, same lower `> 0`.
+- Fixed reading: B passes primary and train reward does not regress -> keep
+  opt-in and pre-register a confirm block before any default change. B fails
+  -> close the variant and record it; no further runs on this block.
+- Limits: single train seed, one block. Diagnostic evidence above is
+  train-range only.
+
+---
+
 Status: working document. Every item here is either **measured**, **already
 measured and rejected**, or **not yet measured**; nothing is claimed as a win
 until it passes the gate below. This file exists so the audit's 20 suggestions

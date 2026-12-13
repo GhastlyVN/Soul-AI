@@ -419,32 +419,43 @@ class PolicyHead(nn.Module):
     """
 
     def __init__(self, hidden, latent, action_dim, goal_dim, discrete_dim,
-                 min_std: float = MIN_STD, bc_chunk: int = 1):
+                 min_std: float = MIN_STD, bc_chunk: int = 1, obs_dim: int = 0):
         super().__init__()
         self.action_dim = action_dim
         self.discrete_dim = discrete_dim
         self.cont_dim = action_dim - discrete_dim
         self.min_std = float(min_std)
         self.bc_chunk = int(bc_chunk)
-        d_in = hidden + latent + goal_dim
+        self.obs_dim = int(obs_dim)
+        d_in = hidden + latent + goal_dim + self.obs_dim
         self.to_mean = mlp([d_in, hidden, self.cont_dim]) if self.cont_dim else None
         self.to_logstd = nn.Linear(d_in, self.cont_dim) if self.cont_dim else None
         out = discrete_dim * self.bc_chunk if discrete_dim else 0
         self.to_logits = mlp([d_in, hidden, out]) if out else None
+
+    def _inputs(self, h, z, goal, obs):
+        parts = [h, z, goal]
+        if self.obs_dim:
+            if obs is None:
+                # Imagined/planner steps have no real observation; zeros keep
+                # the shape and stay out of the observation-dependent branch.
+                obs = h.new_zeros((*h.shape[:-1], self.obs_dim))
+            parts.append(obs)
+        return torch.cat(parts, dim=-1)
 
     def _reshape_logits(self, logits):
         if logits is None or self.bc_chunk <= 1:
             return logits
         return logits.view(*logits.shape[:-1], self.bc_chunk, self.discrete_dim)
 
-    def logits_chunk(self, h, z, goal):
+    def logits_chunk(self, h, z, goal, obs=None):
         if self.to_logits is None:
             return None
-        x = torch.cat([h, z, goal], dim=-1)
+        x = self._inputs(h, z, goal, obs)
         return self._reshape_logits(self.to_logits(x))
 
-    def forward(self, h, z, goal):
-        x = torch.cat([h, z, goal], dim=-1)
+    def forward(self, h, z, goal, obs=None):
+        x = self._inputs(h, z, goal, obs)
         # `tanh` chon vi no nen mean vao khoang huu han, khong bao gio
         # duoc thep vao vuc bien — clamp cung duoc nhung tao be sat tai
         # bien, o do gradient bang 0 va policy khong con hiu chinh duoc
@@ -583,7 +594,9 @@ class SoulModel(nn.Module):
         self.policy_head = PolicyHead(m.hidden_dim, m.latent_dim, m.action_dim,
                                       self.goal_dim, m.discrete_dim,
                                       min_std=m.min_policy_std,
-                                      bc_chunk=getattr(m, 'bc_chunk', 1))
+                                      bc_chunk=getattr(m, 'bc_chunk', 1),
+                                      obs_dim=in_dim if getattr(
+                                          m, 'policy_obs', False) else 0)
         self.value_head = ValueHead(m.hidden_dim, m.latent_dim, self.goal_dim)
 
     def num_parameters(self) -> int:

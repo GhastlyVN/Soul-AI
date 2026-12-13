@@ -44,13 +44,15 @@ TARGET_ITEM = {"T_wood": "wood", "T_tools": "stone_pickaxe", "T_iron": "iron"}
 def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
               bc_weight=1.0, bc_chunk=1, policy_lr=1e-3, seed=0, device="cpu",
               w_policy=0.0, w_value=0.0, entropy_weight=0.0,
-              patch_conv=False) -> Config:
+              patch_conv=False, policy_obs=False) -> Config:
     cfg = Config(device=device)
     m = cfg.model
     m.hidden_dim, m.latent_dim = hidden_dim, latent_dim
     m.action_dim = m.discrete_dim = ACTIONS
     # Opt-in spatial patch branch; default run keeps the current learner.
     m.patch_conv = bool(patch_conv)
+    # Opt-in direct observation path into the policy head; default off.
+    m.policy_obs = bool(policy_obs)
     # The planner is not used for the cloned policy; keep it cheap and valid.
     m.plan_samples, m.plan_elite = 16, 4
     m.bc_weight = float(bc_weight)
@@ -254,6 +256,13 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
             steps = 0
             success = False
             while not env.done and steps < max_steps:
+                # The observation vector is only needed when the head reads it;
+                # encoding it once matches what `act` feeds the head.
+                row_obs = None
+                if soul.model.policy_head.obs_dim:
+                    enc = soul._encode_observation(obs)
+                    row_obs = np.concatenate(
+                        [enc["values"], enc["mask"], enc["text"]], axis=0)
                 action = int(np.argmax(soul.act(obs, deterministic=False)))
                 # `act` runs under no_grad; keep the exact state it used.
                 h = soul._h.detach()
@@ -263,7 +272,7 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
                 applied = int(decision.applied_action)
                 next_obs, reward, done, info = env.step(applied)
                 steps += 1
-                rows.append((h, z, goal, applied, float(reward)))
+                rows.append((h, z, goal, applied, float(reward), row_obs))
                 onehot = np.eye(ACTIONS, dtype=np.float32)[applied]
                 soul.observe(next_obs, onehot, float(reward), bool(done),
                              applied_action=onehot, record=False)
@@ -275,7 +284,7 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
                 continue
             returns = []
             running = 0.0
-            for *_, reward in reversed(rows):
+            for _, _, _, _, reward, _ in reversed(rows):
                 running = reward + gamma * running
                 returns.append(running)
             returns.reverse()
@@ -289,7 +298,12 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
             z_all = torch.cat([row[1] for row in rows], dim=0)
             goal_all = torch.cat([row[2] for row in rows], dim=0)
             acts = torch.as_tensor([row[3] for row in rows], device=soul.device)
-            _, _, logits = soul.model.policy_head(h_all, z_all, goal_all)
+            obs_all = None
+            if soul.model.policy_head.obs_dim:
+                obs_all = torch.as_tensor(
+                    np.stack([row[5] for row in rows]), device=soul.device)
+            _, _, logits = soul.model.policy_head(h_all, z_all, goal_all,
+                                                  obs_all)
             logp = -torch.nn.functional.cross_entropy(
                 logits, acts, reduction="none")
             loss = -(logp * torch.as_tensor(
@@ -431,6 +445,8 @@ def main():
     ap.add_argument("--patch-conv", action="store_true",
                     help="add a 3x3 spatial conv branch over the 7x7 patch "
                          "(opt-in; default off)")
+    ap.add_argument("--policy-obs", action="store_true",
+                    help="give the policy head the encoded observation too")
     ap.add_argument("--policy-lr", type=float, default=1e-3)
     ap.add_argument("--rl-episodes", type=int, default=0,
                     help="real-env REINFORCE episodes after BC (0 = off)")
@@ -483,7 +499,8 @@ def main():
                     w_policy=args.w_policy, w_value=args.w_value,
                     entropy_weight=args.entropy_weight,
                     device=args.device,
-                    patch_conv=args.patch_conv)
+                    patch_conv=args.patch_conv,
+                    policy_obs=args.policy_obs)
     soul = Soul(cfg)
 
     train_seeds = list(range(args.train_seed_start,
@@ -623,6 +640,10 @@ def main():
             "updates": args.updates,
             "bc_weight": args.bc_weight,
             "bc_chunk": args.bc_chunk,
+            "policy_obs": bool(args.policy_obs),
+            "policy_obs_input": ("encoded obs (values+mask+text) concatenated "
+                                 "to (h, z, goal); imagined steps use zeros"
+                                 if args.policy_obs else "off"),
             "w_policy": args.w_policy,
             "w_value": args.w_value,
             "entropy_weight": args.entropy_weight,

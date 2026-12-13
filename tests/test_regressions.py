@@ -2248,6 +2248,67 @@ class BehaviourCloningTests(unittest.TestCase):
         self.assertEqual(stats['steps'], 0)
         self.assertTrue(np.isnan(stats['loss_last20_mean']))
 
+    def test_policy_obs_is_opt_in_and_reaches_the_head(self):
+        import torch
+
+        self.assertEqual(ModelConfig().policy_obs, False)
+        for value in (0, 1, 'yes', None):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, 'policy_obs'):
+                    ModelConfig(policy_obs=value)
+
+        cfg = Config(device='cpu')
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = cfg.model.discrete_dim = 5
+        cfg.model.plan_samples, cfg.model.plan_elite = 4, 2
+        cfg.model.bc_weight = 1.0
+        cfg.model.policy_obs = True
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        cfg.train.updates_per_batch = 1
+        cfg.train.imagine_horizon = 1
+        cfg.train.policy_lr = 1e-2
+        cfg.train.w_policy = 0.0
+        cfg.train.w_value = 0.0
+        cfg.train.entropy_weight = 0.0
+        soul = Soul(cfg)
+        in_dim = cfg.obs.max_features * 2 + cfg.obs.text_buckets
+        self.assertEqual(soul.model.policy_head.obs_dim, in_dim)
+
+        h = torch.zeros(1, cfg.model.hidden_dim)
+        z = torch.zeros(1, cfg.model.latent_dim)
+        g = torch.zeros(1, cfg.model.goal_dim)
+        obs = torch.zeros(1, in_dim)
+        # Imagined steps pass obs=None: zeros, no crash, same shape.
+        with torch.no_grad():
+            _, _, logits_none = soul.model.policy_head(h, z, g)
+            _, _, logits_obs = soul.model.policy_head(h, z, g, obs)
+        self.assertEqual(tuple(logits_none.shape), (1, cfg.model.discrete_dim))
+        self.assertEqual(tuple(logits_obs.shape), (1, cfg.model.discrete_dim))
+
+        batch = _constant_discrete_batch(cfg, target=3)
+        torch.manual_seed(0)
+        first = soul.trainer.update(batch)['bc']
+        for _ in range(199):
+            last = soul.trainer.update(batch)
+        self.assertLess(last['bc'], first)
+        self.assertLess(last['bc'], 0.05)
+        # With all-zero (h, z, goal, obs) the exact argmax is arbitrary;
+        # the point is BC trains and the obs path is wired.
+
+        # Default off: the head keeps obs_dim 0 and old call sites work.
+        cfg2 = Config(device='cpu')
+        cfg2.model.hidden_dim = 8
+        cfg2.model.latent_dim = 4
+        cfg2.model.action_dim = cfg2.model.discrete_dim = 5
+        cfg2.model.plan_samples, cfg2.model.plan_elite = 4, 2
+        soul2 = Soul(cfg2)
+        self.assertEqual(soul2.model.policy_head.obs_dim, 0)
+        with torch.no_grad():
+            _, _, logits2 = soul2.model.policy_head(h, z, g)
+        self.assertEqual(tuple(logits2.shape), (1, cfg2.model.discrete_dim))
+
 
 def _constant_discrete_batch(cfg, target=3):
     b, seq = 2, cfg.train.seq_len

@@ -528,8 +528,9 @@ class Soul:
             z = latent_mean(q_mu, self.model.latent_kind,
                             self.model.cat_classes)
 
-            # Dự đoán hành động từ (h, z, goal).
-            mean, logstd, logits = self.model.policy_head(h, z, g)
+            # Dự đoán hành động từ (h, z, goal); obs chỉ dùng khi bật
+            # `model.policy_obs` (tùy chọn), mặc định head bỏ qua.
+            mean, logstd, logits = self.model.policy_head(h, z, g, o)
             action = self.model.policy_head.sample(
                 mean, logstd, logits, deterministic=deterministic)
             action = action.squeeze(0).cpu().numpy()
