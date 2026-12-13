@@ -32,6 +32,24 @@ input, not the information in the observation.
 
 ---
 
+## Result: policy_obs (block 1500-1519) → CLOSED
+
+**Arms run on Codespace (train seed 0, 240 seeds, 3000 updates, 64/16):**
+
+| Arm | Success (brain vs random) | Reward | Target (wood) | Verdict |
+|-----|---------------------------|--------|---------------|---------|
+| A control (BC) | 0.05 vs 0.0, lower 95 = -0.15 | -0.44 vs -0.30, lower 95 = -0.74 | 1.0 vs 10.35, lower 95 = 0.35 | FAIL |
+| B `--policy-obs` | 0.05 vs 0.0, lower 95 = -0.15 | -0.44 vs -1.66, lower 95 = -1.89 | 1.0 vs 0.0, lower 95 = -1.45 | FAIL |
+
+**Primary gate (success lower 95 > 0): NOT MET** for either arm.
+**Secondary (reward/target lower 95 > 0): NOT MET** for Arm B (worse on both).
+
+**Reading (pre-registered):** The direct observation path does not fix the MiniCraft control failure. The bottleneck remains the **objective** (behaviour cloning fits labels but does not produce control), not the policy input. Arm B regresses reward and target collection.
+
+**Action:** Close the `policy_obs` variant. No confirm block. Block `1500-1519` consumed; do not rerun.
+
+---
+
 Status: working document. Every item here is either **measured**, **already
 measured and rejected**, or **not yet measured**; nothing is claimed as a win
 until it passes the gate below. This file exists so the audit's 20 suggestions
