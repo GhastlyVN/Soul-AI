@@ -123,6 +123,11 @@ class ModelConfig:
     # tieu, khong chi value. Checkpoint cu mac dinh False; doi default chi
     # sau khi gate do trong docs/SOUL_ROADMAP.md.
     goal_conditioned_heads: bool = False
+    # Symlog + two-hot categorical reward/value head bin count. 0 = scalar
+    # heads (current behaviour). Item F, docs/SOUL_ROADMAP.md: the recorded
+    # run is not reproducible from this tree (no categorical head exists), so
+    # SoulModel raises on any value > 0 instead of training identical arms.
+    two_hot_bins: int = 0
 
     def __post_init__(self):
         for name, value in (('action_dim', self.action_dim),
@@ -198,6 +203,10 @@ class ModelConfig:
             raise ValueError('policy_obs must be a boolean')
         if not isinstance(self.goal_conditioned_heads, bool):
             raise ValueError('goal_conditioned_heads must be a boolean')
+        if (isinstance(self.two_hot_bins, bool)
+                or not isinstance(self.two_hot_bins, int)
+                or self.two_hot_bins < 0):
+            raise ValueError('two_hot_bins must be a non-negative integer')
         if self.latent_kind not in ('gaussian', 'categorical'):
             raise ValueError(
                 f"latent_kind ({self.latent_kind}) must be 'gaussian' or "

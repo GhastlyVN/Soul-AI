@@ -192,7 +192,7 @@ ollout and 	rain in
 - Diminishing returns continue (150â†’180: +2.31 lower tuning, +2.42 lower
   holdout). Pre-registered follow-up: 180 vs 210 on block 7400-7419.
 
-# 2026-12-05 — Diagnostic consistency + PG regression tests
+# 2026-12-05 ï¿½ Diagnostic consistency + PG regression tests
 
 - `soul/plan.py` `check_filter` now feeds the environment-applied (clipped)
   action back via `applied_action`, matching the evaluators. This is a
@@ -200,7 +200,7 @@ ollout and 	rain in
 - Added PG rollout/train regression tests (one row per step, finite returns,
   policy parameters actually move). Targeted run: 2 passed.
 
-# 2026-12-05 — PG budget: 210 iterations win, confirm, then the ladder ends
+# 2026-12-05 ï¿½ PG budget: 210 iterations win, confirm, then the ladder ends
 
 - 210 PG iterations vs A on tuning 7400-7419: +46.45 (lower +30.51, 20/20);
   vs PG180: +2.51 (lower +1.73, 20/20).
@@ -213,12 +213,12 @@ ollout and 	rain in
 - Added scripts/diagnose_policy_feedback.py (deterministic rollout; raw and
   applied-action correlations; reproduces the PG180 diagnostic).
 
-# 2026-12-05 — Corrected-feedback clip ablation settles the clip question
+# 2026-12-05 ï¿½ Corrected-feedback clip ablation settles the clip question
 
 - Ran all planner variants on checkpoint plan_value_seed1.pt, seeds 9600-9619,
   with applied-action feedback on every arm.
-- w0_clip vs w0_noclip: +23.86 (lower +12.08) — clip helps the baseline.
-- w2_clip vs w2_noclip: +15.36 (lower -3.22, 13/20) — positive point estimate
+- w0_clip vs w0_noclip: +23.86 (lower +12.08) ï¿½ clip helps the baseline.
+- w2_clip vs w2_noclip: +15.36 (lower -3.22, 13/20) ï¿½ positive point estimate
   but not significant. The old "clip hurts with the value term" claim was a
   raw-action-feedback artifact and is withdrawn.
 - Value term remains positive: w2_noclip +38.66 (lower +18.74) and w2_clip
@@ -337,6 +337,13 @@ ollout and 	rain in
   -343, paired -281, lower -362). Value loss 4x higher (82 vs 20). The
   categorical head is harder to optimize at this model scale / data volume.
   Decision: keep two_hot_bins=0 default. JSON: results/two_hot_seed2.json.
+- 2026-12-14 - Correction to item F: the seed-2 result above cannot be
+  reproduced from this tree. No symlog/two-hot head was ever committed
+  (`git log -S two_hot -- soul` is empty), so `scripts/experiment_two_hot.py`
+  compares two bit-identical arms; the recorded losses differ in `kl`/`policy`,
+  which a heads-only change cannot cause. `ModelConfig.two_hot_bins` now exists
+  and `SoulModel` raises when it is > 0, so the no-op is loud. The decision
+  (keep scalar heads) stands, but this JSON is not evidence for it.
 - 2026-12-08 - Pre-register goal-conditioned reward/continue heads (item G,
   roadmap). Code adds `ModelConfig.goal_conditioned_heads` (default False) and
   passes the goal to `RewardHead`/`ContinueHead` in the trainer, imagination

@@ -1130,6 +1130,28 @@ class RewardLossTests(unittest.TestCase):
         self.assertIn(1.0, seen)
 
 
+class TwoHotBinsTests(unittest.TestCase):
+    def test_bins_above_zero_fail_loudly_until_the_heads_exist(self):
+        # Item F's recorded result is not reproducible from this tree: no
+        # symlog/two-hot head was ever committed, so experiment_two_hot.py
+        # would train two identical arms and still write a comparison.
+        self.assertEqual(ModelConfig().two_hot_bins, 0)
+        with self.assertRaisesRegex(ValueError, 'two_hot_bins'):
+            ModelConfig(two_hot_bins=-1)
+        with self.assertRaisesRegex(ValueError, 'two_hot_bins must be a non-negative'):
+            ModelConfig(two_hot_bins=True)
+        cfg = Config()
+        cfg.obs.max_features = 4
+        cfg.obs.text_buckets = 4
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.two_hot_bins = 255
+        with self.assertRaisesRegex(ValueError, 'two_hot_bins > 0 is not implemented'):
+            Soul(cfg)
+
+
 class GoalConditionedHeadsTests(unittest.TestCase):
     def _cfg(self, enabled):
         cfg = Config()

@@ -564,6 +564,15 @@ class SoulModel(nn.Module):
         self.cfg = cfg
         self.in_dim = in_dim
         m = cfg.model
+        if getattr(m, 'two_hot_bins', 0):
+            # Item F (docs/SOUL_ROADMAP.md): the recorded two-hot run is not
+            # reproducible from this tree because no categorical head exists.
+            # Without this guard the experiment trains two identical arms and
+            # still writes a "comparison".
+            raise ValueError(
+                'two_hot_bins > 0 is not implemented: reward and value heads '
+                'are scalar. Implement symlog + two-hot heads before rerunning '
+                'scripts/experiment_two_hot.py.')
         self.hidden = m.hidden_dim
         self.latent = m.latent_dim
         self.latent_kind = m.latent_kind

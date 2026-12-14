@@ -661,6 +661,15 @@ steps) or change the observation contract, not reshape the BC target. Block
 
 ## Result: two-hot reward/value heads FAILED (seed 2)
 
+> **Correction (2026-12-14)**: this result is **not reproducible from the
+> current tree**. No symlog/two-hot head was ever committed
+> (`git log -S two_hot -- soul` is empty), so `experiment_two_hot.py` today
+> trains two bit-identical arms, and the table below reports `kl`/`policy`
+> differences a heads-only change cannot produce. `ModelConfig.two_hot_bins`
+> now exists and `SoulModel` raises when it is > 0. The decision below still
+> holds, but this run is not evidence for it: implementing the heads needs a
+> new pre-registration.
+
 Training: 100 episodes, paired shared-weights setup (base=0 bins, variant=255 bins), seed 2.
 
 | metric | base (scalar) | variant (255 bins) | diff (var - base) |
