@@ -918,9 +918,11 @@ Decision: close the conv variant on this 7x7 observer and learner. Do not
 sweep kernel sizes, widths, channels or depth on fresh blocks; the code stays
 opt-in (`model.patch_conv`, default off, four tests) because it is a working
 default-off feature, not because it helped. Blocks `1480-1499` and smoke
-`1090-1091` are consumed. Any further MiniCraft work must change the
-observation contract or the objective and start a new pre-registration; the
-next free eval block for this line is `1500-1519` and smoke `1092-1093`.
+`1090-1091` are consumed, as are `1500-1519` with smoke `1092-1093`
+(policy_obs, closed below). Any further MiniCraft work must change the
+observation contract or the objective and start a new pre-registration; it may
+only claim a block that no result above has used (the next candidate is
+`1520-1539` with smoke `1094-1095`, unclaimed until a pre-registration names it).
 
 ## Explicit do-not-do
 
