@@ -361,18 +361,90 @@ class Decoder(nn.Module):
         return {'obs': o, 'mask_logits': m, 'text_logits': t}
 
 
+def symlog(x):
+    """Nen do lon: |x| lon van con gradient, khong bi bop phang."""
+    return torch.sign(x) * torch.log1p(x.abs())
+
+
+def symexp(x):
+    return torch.sign(x) * torch.expm1(x.abs())
+
+
+# Hai-hot (item F): luoi bin trai deu tren khong gian symlog. Gioi han +-20
+# trong khong gian gia tri, du cho phan thuong chuan hoa (clamp +-10) va
+# lambda-return ngan; muc tieu vuot ra ngoai bi clamp vao bin bien.
+TWO_HOT_LIMIT = 20.0
+
+
+class TwoHotHead(nn.Module):
+    """Dau categorical hai-bin ke nhau, huan bang cross-entropy."""
+
+    def __init__(self, in_dim, hidden, bins, limit=TWO_HOT_LIMIT):
+        super().__init__()
+        if bins < 2:
+            raise ValueError('two_hot_bins must be 0 or at least 2')
+        self.bins = bins
+        self.net = mlp([in_dim, hidden, bins])
+        self.register_buffer(
+            'centers',
+            torch.linspace(-math.log1p(limit), math.log1p(limit), bins))
+
+    def logits(self, x):
+        return self.net(x)
+
+    def decode_logits(self, logits):
+        p = torch.softmax(logits, dim=-1)
+        return symexp((p * self.centers).sum(-1))
+
+    def forward(self, x):
+        return self.decode_logits(self.logits(x))
+
+    def encode(self, target):
+        t = symlog(target).clamp(self.centers[0], self.centers[-1])
+        step = (self.centers[-1] - self.centers[0]) / (self.bins - 1)
+        pos = (t - self.centers[0]) / step
+        lo = pos.floor().long().clamp(0, self.bins - 2)
+        w_hi = (pos - lo).clamp(0.0, 1.0)
+        return lo, lo + 1, 1.0 - w_hi, w_hi
+
+    def loss_from_logits(self, logits, target, weight=None):
+        lo, hi, w_lo, w_hi = self.encode(target)
+        logp = F.log_softmax(logits, dim=-1)
+        per = -(
+            w_lo * logp.gather(-1, lo.unsqueeze(-1)).squeeze(-1)
+            + w_hi * logp.gather(-1, hi.unsqueeze(-1)).squeeze(-1))
+        if weight is not None:
+            per = per * weight
+        return per.mean()
+
+
 class RewardHead(nn.Module):
-    def __init__(self, hidden, latent, goal_dim=0):
+    def __init__(self, hidden, latent, goal_dim=0, bins=0):
         super().__init__()
         self.goal_dim = goal_dim
-        self.net = mlp([hidden + latent + goal_dim, hidden, 1])
+        self.bins = bins
+        dim = hidden + latent + goal_dim
+        self.two_hot = TwoHotHead(dim, hidden, bins) if bins else None
+        if not bins:
+            self.net = mlp([dim, hidden, 1])
 
-    def forward(self, h, z, goal=None):
+    def _input(self, h, z, goal=None):
         if self.goal_dim > 0:
             if goal is None:
                 raise ValueError('goal required when goal_conditioned_heads=True')
-            return self.net(torch.cat([h, z, goal], dim=-1)).squeeze(-1)
-        return self.net(torch.cat([h, z], dim=-1)).squeeze(-1)
+            return torch.cat([h, z, goal], dim=-1)
+        return torch.cat([h, z], dim=-1)
+
+    def logits(self, h, z, goal=None):
+        return self.two_hot.logits(self._input(h, z, goal))
+
+    def loss_from_logits(self, logits, target, weight=None):
+        return self.two_hot.loss_from_logits(logits, target, weight)
+
+    def forward(self, h, z, goal=None):
+        x = self._input(h, z, goal)
+        return self.two_hot(x) if self.two_hot is not None \
+            else self.net(x).squeeze(-1)
 
 
 class ContinueHead(nn.Module):
@@ -548,12 +620,28 @@ class PolicyHead(nn.Module):
 class ValueHead(nn.Module):
     """Gia tri trang thai — co so de tinh loi the (advantage)."""
 
-    def __init__(self, hidden, latent, goal_dim):
+    def __init__(self, hidden, latent, goal_dim, bins=0):
         super().__init__()
-        self.net = mlp([hidden + latent + goal_dim, hidden, 1])
+        self.goal_dim = goal_dim
+        self.bins = bins
+        dim = hidden + latent + goal_dim
+        self.two_hot = TwoHotHead(dim, hidden, bins) if bins else None
+        if not bins:
+            self.net = mlp([dim, hidden, 1])
+
+    def _input(self, h, z, goal):
+        return torch.cat([h, z, goal], dim=-1)
+
+    def logits(self, h, z, goal):
+        return self.two_hot.logits(self._input(h, z, goal))
+
+    def loss_from_logits(self, logits, target, weight=None):
+        return self.two_hot.loss_from_logits(logits, target, weight)
 
     def forward(self, h, z, goal):
-        return self.net(torch.cat([h, z, goal], dim=-1)).squeeze(-1)
+        x = self._input(h, z, goal)
+        return self.two_hot(x) if self.two_hot is not None \
+            else self.net(x).squeeze(-1)
 
 
 class SoulModel(nn.Module):
@@ -564,15 +652,6 @@ class SoulModel(nn.Module):
         self.cfg = cfg
         self.in_dim = in_dim
         m = cfg.model
-        if getattr(m, 'two_hot_bins', 0):
-            # Item F (docs/SOUL_ROADMAP.md): the recorded two-hot run is not
-            # reproducible from this tree because no categorical head exists.
-            # Without this guard the experiment trains two identical arms and
-            # still writes a "comparison".
-            raise ValueError(
-                'two_hot_bins > 0 is not implemented: reward and value heads '
-                'are scalar. Implement symlog + two-hot heads before rerunning '
-                'scripts/experiment_two_hot.py.')
         self.hidden = m.hidden_dim
         self.latent = m.latent_dim
         self.latent_kind = m.latent_kind
@@ -594,7 +673,8 @@ class SoulModel(nn.Module):
                                cfg.obs.text_buckets)
         self.reward_head = RewardHead(
             m.hidden_dim, m.latent_dim,
-            self.goal_dim if m.goal_conditioned_heads else 0)
+            self.goal_dim if m.goal_conditioned_heads else 0,
+            bins=int(getattr(m, 'two_hot_bins', 0)))
         self.continue_head = ContinueHead(
             m.hidden_dim, m.latent_dim,
             self.goal_dim if m.goal_conditioned_heads else 0)
@@ -606,7 +686,8 @@ class SoulModel(nn.Module):
                                       bc_chunk=getattr(m, 'bc_chunk', 1),
                                       obs_dim=in_dim if getattr(
                                           m, 'policy_obs', False) else 0)
-        self.value_head = ValueHead(m.hidden_dim, m.latent_dim, self.goal_dim)
+        self.value_head = ValueHead(m.hidden_dim, m.latent_dim, self.goal_dim,
+                                    bins=int(getattr(m, 'two_hot_bins', 0)))
 
     def num_parameters(self) -> int:
         return sum(p.numel() for p in self.parameters())

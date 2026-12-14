@@ -256,18 +256,24 @@ class Trainer:
         # turn one ordinary reward into a million-scale target.
         rewards_n = ((rewards - rew_stats['mean'])
                      / max(rew_stats['std'], 1e-6)).clamp(-10.0, 10.0)
-        if m.reward_head.goal_dim > 0:
-            pred_rew = m.reward_head(h_seq, z_seq, goals[:, :seq])
-        else:
-            pred_rew = m.reward_head(h_seq, z_seq)
-        # MSE let a few large rewards dominate the head and hurt held-out
-        # R2 (-0.47 -> -0.38 median on the smoke split); Huber keeps the
-        # same normalized target but caps each outlier's gradient.
-        _rl = F.huber_loss(pred_rew, rewards_n, reduction='none', delta=1.0)
         # Sparse rewards carry the useful signal; weighting them keeps
         # zero-reward steps from drowning the head.
         _rw = reward_sample_weight(rewards)
-        rew_pred_loss = (_rl * _rw).mean()
+        goal_seq = goals[:, :seq] if m.reward_head.goal_dim > 0 else None
+        if m.reward_head.bins:
+            # Item F: two-hot cross-entropy on the symlog target instead of a
+            # scalar regression. The head still returns a decoded scalar, so
+            # planning and imagination do not change.
+            rew_pred_loss = m.reward_head.loss_from_logits(
+                m.reward_head.logits(h_seq, z_seq, goal_seq),
+                rewards_n, weight=_rw)
+        else:
+            pred_rew = m.reward_head(h_seq, z_seq, goal_seq)
+            # MSE let a few large rewards dominate the head and hurt held-out
+            # R2 (-0.47 -> -0.38 median on the smoke split); Huber keeps the
+            # same normalized target but caps each outlier's gradient.
+            _rl = F.huber_loss(pred_rew, rewards_n, reduction='none', delta=1.0)
+            rew_pred_loss = (_rl * _rw).mean()
         # Cap nhat thong ke tren CHINH phan thuong thuc, khong phai ban
         # chuan hoa — nen khong feedback vo hinh.
         # `.item()` de giu lai float thuan: tensor dua vao checkpoint se

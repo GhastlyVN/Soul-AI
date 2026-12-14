@@ -16,10 +16,14 @@ The bootstrap uses the project recipe (rng seed 7, 2000 resamples, sorted 95%
 lower index 49). Numbers are printed and, with --out, written to JSON. No
 benchmark claim beyond these paired runs.
 
+Pre-registration: docs/SOUL_ROADMAP.md, "two-hot reward/value heads, retry".
+Eval block 11400-11419; both train seeds 2 and 3 are required. The recorded
+2026-12-06 run is not reproducible (no categorical head existed then).
+
 Usage:
     python -m scripts.experiment_two_hot --train-seed 2 \
         --train-episodes 100 --eval-episodes 20 \
-        --out results/two_hot_seed2.json
+        --out results/two_hot_retry_seed2.json
 """
 
 import argparse
@@ -33,6 +37,7 @@ import torch
 from soul.config import Config
 from soul.demo import PendulumEnv, run_episode
 from soul.soul import Soul
+from soul.train import health
 
 
 def build_cfg(seed=0):
@@ -175,11 +180,15 @@ def main():
     ap.add_argument('--train-seed', type=int, default=2)
     ap.add_argument('--train-episodes', type=int, default=100)
     ap.add_argument('--eval-episodes', type=int, default=20)
-    ap.add_argument('--eval-seed-offset', type=int, default=11000)
+    # Pre-registered fresh block (docs/SOUL_ROADMAP.md). 11000-11019 was used
+    # by the unreproducible 2026-12-06 run; never score it again.
+    ap.add_argument('--eval-seed-offset', type=int, default=11400)
     ap.add_argument('--two-hot-bins', type=int, default=255)
     ap.add_argument('--checkpoint-dir', type=str, default='')
     ap.add_argument('--out', type=str, default='')
     args = ap.parse_args()
+    if args.two_hot_bins and args.two_hot_bins < 2:
+        ap.error('--two-hot-bins must be 0 or at least 2')
 
     t0 = time.time()
     seeds = [args.eval_seed_offset + i for i in range(args.eval_episodes)]
@@ -198,6 +207,12 @@ def main():
     print('[eval] Evaluating variant...', flush=True)
     variant_0 = evaluate(variant, seeds)
     variant_policy = evaluate(variant, seeds, deterministic=True)
+
+    # Pre-registered secondary: reward-head R2, so "the categorical head is
+    # harder to optimize" is measured instead of assumed.
+    print('[health] Reward-head R2...', flush=True)
+    base_health = health(base)
+    variant_health = health(variant)
 
     base_checkpoint = variant_checkpoint = ''
     if args.checkpoint_dir:
@@ -222,6 +237,8 @@ def main():
         'variant_train_last20_mean': float(np.mean(variant_train[-20:])),
         'base_train_last20_losses': loss_means(base_losses),
         'variant_train_last20_losses': loss_means(variant_losses),
+        'base_health': base_health,
+        'variant_health': variant_health,
         'comparisons': [
             compare('eval planner w0 (base0 -> variant0)', base_0, variant_0),
             compare('planner free policy (base -> variant)',

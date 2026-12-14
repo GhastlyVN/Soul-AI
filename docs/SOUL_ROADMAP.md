@@ -665,10 +665,9 @@ steps) or change the observation contract, not reshape the BC target. Block
 > current tree**. No symlog/two-hot head was ever committed
 > (`git log -S two_hot -- soul` is empty), so `experiment_two_hot.py` today
 > trains two bit-identical arms, and the table below reports `kl`/`policy`
-> differences a heads-only change cannot produce. `ModelConfig.two_hot_bins`
-> now exists and `SoulModel` raises when it is > 0. The decision below still
-> holds, but this run is not evidence for it: implementing the heads needs a
-> new pre-registration.
+> differences a heads-only change cannot produce. The heads now exist (see the
+> retry pre-registration below). The decision below still holds, but this run
+> is not evidence for it.
 
 Training: 100 episodes, paired shared-weights setup (base=0 bins, variant=255 bins), seed 2.
 
@@ -694,6 +693,42 @@ Further experiments on this item (different bin count, larger model, more
 updates) would need a new pre-registration.
 
 JSON: `results/two_hot_seed2.json`.
+
+---
+
+## Pre-registered: two-hot reward/value heads, retry (item F)
+
+**Locked before the retry run.** The 2026-12-06 JSON above cannot be
+reproduced: no symlog/two-hot head existed in the tree then, so its two arms
+were identical. This is a real implementation, not a re-run of that block.
+
+- Change (opt-in, default `0`): `ModelConfig.two_hot_bins`. When `N >= 2`,
+  `RewardHead` and `ValueHead` become categorical heads over `N` bins spaced
+  evenly on a symlog grid limited to `+/-20` (value space), trained with
+  two-hot cross-entropy (soft target on the two neighbouring bins). `forward`
+  still returns the decoded scalar, so planning and imagination are unchanged.
+  Implementation and mechanics tests are in `soul/model.py`,
+  `soul/trainer.py`, `soul/imagine.py`, `tests/test_regressions.py`.
+- Arms: A control (bins `0`, scalar Huber/MSE), B bins `255`. Paired
+  shared-weights, Pendulum, 100 episodes, `updates_per_batch=1`, everything
+  else identical; script `scripts/experiment_two_hot.py` (`--train-seed 2`,
+  then `--train-seed 3`). Both seeds must pass; one seed is not evidence.
+- Eval block: **`11400-11419` (fresh, 20 episodes)**. Smoke: **`1094-1095`**,
+  plumbing only, never scored. Do not reuse `11000-11019` (old F run),
+  `11200-11219` (G) or `11300-11319` (M).
+- Primary gate: paired bootstrap lower 95 (`rng=np.random.default_rng(7)`,
+  2000 draws, sorted lower index `49`) on eval return with planner `w=0`,
+  strictly `> 0`, plus no train last-20 regression against control.
+- Secondary (same interval, lower `> 0`): mean eval episode reward; report the
+  reward-head R2 from `soul/train.py::health` (recorded as `base_health` /
+  `variant_health`) so the "categorical head is harder to optimize" hypothesis
+  is measured, not assumed.
+- Fixed reading: both seeds pass -> keep two-hot opt-in and pre-register a
+  confirm block before changing any default; any seed fails -> keep
+  `two_hot_bins=0`, close the item, no rerun on `11400-11419`.
+- Limits: Pendulum only; bin count and range are not swept on eval blocks.
+  This measures whether the head format helps at the current model scale, not
+  whether two-hot works at Dreamer scale.
 
 ---
 

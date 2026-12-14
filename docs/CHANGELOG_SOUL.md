@@ -340,10 +340,18 @@ ollout and 	rain in
 - 2026-12-14 - Correction to item F: the seed-2 result above cannot be
   reproduced from this tree. No symlog/two-hot head was ever committed
   (`git log -S two_hot -- soul` is empty), so `scripts/experiment_two_hot.py`
-  compares two bit-identical arms; the recorded losses differ in `kl`/`policy`,
-  which a heads-only change cannot cause. `ModelConfig.two_hot_bins` now exists
-  and `SoulModel` raises when it is > 0, so the no-op is loud. The decision
-  (keep scalar heads) stands, but this JSON is not evidence for it.
+  compared two bit-identical arms; the recorded losses differ in `kl`/`policy`,
+  which a heads-only change cannot cause. The decision (keep scalar heads)
+  stands, but this JSON is not evidence for it.
+- 2026-12-14 - Two-hot heads implemented and pre-registered for a retry (item
+  F). `ModelConfig.two_hot_bins` (default 0) now switches `RewardHead` and
+  `ValueHead` to categorical heads over N symlog bins (limit +/-20), trained
+  with two-hot cross-entropy; `forward` keeps the decoded-scalar contract, so
+  planner/imagination are unchanged. Mechanics are tested (encode, decode,
+  learning a scalar, one trainer update, config round-trip). Retry protocol in
+  `docs/SOUL_ROADMAP.md`: both train seeds 2 and 3, fresh eval block
+  11400-11419, smoke 1094-1095, same paired bootstrap gate. Default stays 0
+  until both seeds pass.
 - 2026-12-08 - Pre-register goal-conditioned reward/continue heads (item G,
   roadmap). Code adds `ModelConfig.goal_conditioned_heads` (default False) and
   passes the goal to `RewardHead`/`ContinueHead` in the trainer, imagination

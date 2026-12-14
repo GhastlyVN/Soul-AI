@@ -72,7 +72,7 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
     # Dinh nghia chuan: V(s_t) = r_{t+1} + gamma * V(s_{t+1}), nen
     # `targets[t]` (bat dau bang `rts[t]`) uoc luong chinh la V(s_t).
     # Vay `vs` phai do tren `s_t` — trang thai TRUOC khi hanh dong.
-    hs, zs, rts, vs, acts, cont = [], [], [], [], [], []
+    hs, zs, rts, vs, acts, cont, vlogits = [], [], [], [], [], [], []
     for t in range(horizon):
         # s_t — dung chinh trang thai nay cho policy va cho critic.
         hs.append(h)
@@ -134,8 +134,13 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
         # dynamics. Neu de nguyen, gradient cua critic chay nguoc qua do
         # thi, bien encoder/dynamics thanh hinh theo muc tieu lambda-return
         # thay vi theo tai tao. Latent xau di, reward head sup theo.
-        vs.append(value_head(hs[t].detach(), zs[t].detach(),
-                             goal).squeeze(-1))
+        if getattr(value_head, 'bins', 0):
+            vlogit = value_head.logits(hs[t].detach(), zs[t].detach(), goal)
+            vlogits.append(vlogit)
+            vs.append(value_head.two_hot.decode_logits(vlogit))
+        else:
+            vs.append(value_head(hs[t].detach(), zs[t].detach(),
+                                 goal).squeeze(-1))
         # Chuoi con hay da ket thuc — dung de cat chieu chiết khấu.
         # Phai do tren TRANG THAI SAU hanh dong, vi trainer hoc continue
         # tren `h_seq[t]` (trang thai do `actions[t]` sinh ra). Dung `hs[t]`
@@ -192,7 +197,12 @@ def imagine_actor_critic(model, h0: torch.Tensor, z0: torch.Tensor,
 
     next_values = lam_return(with_grad=False)
 
-    value_loss = F.mse_loss(vs, next_values)
+    if getattr(value_head, 'bins', 0):
+        # Item F: the critic learns the lambda-return through two-hot CE.
+        value_loss = value_head.loss_from_logits(
+            torch.stack(vlogits, 1), next_values.detach())
+    else:
+        value_loss = F.mse_loss(vs, next_values)
 
     # --- Actor: TOI DA LAM CHAU LAM DOI ---
     #

@@ -1131,15 +1131,11 @@ class RewardLossTests(unittest.TestCase):
 
 
 class TwoHotBinsTests(unittest.TestCase):
-    def test_bins_above_zero_fail_loudly_until_the_heads_exist(self):
-        # Item F's recorded result is not reproducible from this tree: no
-        # symlog/two-hot head was ever committed, so experiment_two_hot.py
-        # would train two identical arms and still write a comparison.
+    def test_bins_are_validated_and_round_trip(self):
         self.assertEqual(ModelConfig().two_hot_bins, 0)
-        with self.assertRaisesRegex(ValueError, 'two_hot_bins'):
-            ModelConfig(two_hot_bins=-1)
-        with self.assertRaisesRegex(ValueError, 'two_hot_bins must be a non-negative'):
-            ModelConfig(two_hot_bins=True)
+        for bad in (-1, True, 1):
+            with self.assertRaisesRegex(ValueError, 'two_hot_bins'):
+                ModelConfig(two_hot_bins=bad)
         cfg = Config()
         cfg.obs.max_features = 4
         cfg.obs.text_buckets = 4
@@ -1148,8 +1144,65 @@ class TwoHotBinsTests(unittest.TestCase):
         cfg.model.action_dim = 1
         cfg.model.discrete_dim = 0
         cfg.model.two_hot_bins = 255
-        with self.assertRaisesRegex(ValueError, 'two_hot_bins > 0 is not implemented'):
-            Soul(cfg)
+        self.assertEqual(Config.from_dict(cfg.to_dict()).model.two_hot_bins, 255)
+        soul = Soul(cfg)
+        self.assertEqual(soul.model.reward_head.bins, 255)
+        self.assertEqual(soul.model.value_head.bins, 255)
+
+    def test_two_hot_encodes_and_learns_a_scalar(self):
+        import torch
+        from soul.model import TwoHotHead
+
+        torch.manual_seed(0)
+        head = TwoHotHead(1, 32, bins=41)
+        x = torch.randn(256, 1)
+        target = 3.0 * torch.tanh(x[:, 0])
+        lo, hi, w_lo, w_hi = head.encode(target)
+        self.assertTrue(torch.all((hi == lo + 1)))
+        self.assertTrue(torch.allclose(w_lo + w_hi, torch.ones_like(w_lo)))
+        opt = torch.optim.Adam(head.parameters(), lr=1e-2)
+        first = None
+        for _ in range(300):
+            loss = head.loss_from_logits(head.logits(x), target)
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            if first is None:
+                first = float(loss)
+        self.assertLess(float(loss), first)
+        self.assertLess(float((head(x) - target).abs().mean()), 0.5)
+
+    def test_trainer_update_runs_with_two_hot_heads(self):
+        import numpy as np
+
+        cfg = Config()
+        cfg.obs.max_features = 4
+        cfg.obs.text_buckets = 4
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 1
+        cfg.model.discrete_dim = 0
+        cfg.model.goal_dim = 4
+        cfg.model.two_hot_bins = 17
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 3
+        cfg.train.imagine_horizon = 2
+        soul = Soul(cfg)
+        rng = np.random.default_rng(7)
+        seq = cfg.train.seq_len
+        batch = {
+            'values': rng.normal(size=(2, seq + 1, cfg.obs.max_features)).astype(np.float32),
+            'masks': np.ones((2, seq + 1, cfg.obs.max_features), np.float32),
+            'texts': np.zeros((2, seq + 1, cfg.obs.text_buckets), np.float32),
+            'actions': rng.normal(size=(2, seq, cfg.model.action_dim)).astype(np.float32),
+            'rewards': rng.normal(size=(2, seq)).astype(np.float32),
+            'continues': np.ones((2, seq), np.float32),
+            'goals': rng.normal(size=(2, seq, cfg.model.goal_dim)).astype(np.float32),
+            'valid': np.ones((2, seq), np.float32),
+        }
+        losses = soul.trainer.update(batch)
+        for key in ('reward', 'value', 'total'):
+            self.assertTrue(np.isfinite(losses[key]))
 
 
 class GoalConditionedHeadsTests(unittest.TestCase):
