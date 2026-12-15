@@ -352,6 +352,13 @@ ollout and 	rain in
   `docs/SOUL_ROADMAP.md`: both train seeds 2 and 3, fresh eval block
   11400-11419, smoke 1094-1095, same paired bootstrap gate. Default stays 0
   until both seeds pass.
+- 2026-12-15 - Two-hot retry (item F) FAILED on both train seeds with real
+  categorical heads. Primary eval planner-w=0 paired lower 95: -4.51 (seed 2),
+  -5.59 (seed 3); train last-20 regressed (-59.95 -> -61.19, -69.78 -> -81.00).
+  Reward-head R2 was high for both arms (~98-99%), so the head does learn; the
+  policy simply does not benefit. Decision per pre-registration: keep
+  `two_hot_bins=0`, close item F, eval block 11400-11419 consumed. JSONs:
+  `results/two_hot_retry_seed2.json`, `results/two_hot_retry_seed3.json`.
 - 2026-12-08 - Pre-register goal-conditioned reward/continue heads (item G,
   roadmap). Code adds `ModelConfig.goal_conditioned_heads` (default False) and
   passes the goal to `RewardHead`/`ContinueHead` in the trainer, imagination

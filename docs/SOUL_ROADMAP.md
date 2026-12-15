@@ -665,9 +665,9 @@ steps) or change the observation contract, not reshape the BC target. Block
 > current tree**. No symlog/two-hot head was ever committed
 > (`git log -S two_hot -- soul` is empty), so `experiment_two_hot.py` today
 > trains two bit-identical arms, and the table below reports `kl`/`policy`
-> differences a heads-only change cannot produce. The heads now exist (see the
-> retry pre-registration below). The decision below still holds, but this run
-> is not evidence for it.
+> differences a heads-only change cannot produce. The heads now exist and were
+> retried below. The decision below still holds, but this run is not evidence
+> for it.
 
 Training: 100 episodes, paired shared-weights setup (base=0 bins, variant=255 bins), seed 2.
 
@@ -696,7 +696,7 @@ JSON: `results/two_hot_seed2.json`.
 
 ---
 
-## Pre-registered: two-hot reward/value heads, retry (item F)
+## Result: two-hot reward/value heads retry FAILED (item F, both seeds)
 
 **Locked before the retry run.** The 2026-12-06 JSON above cannot be
 reproduced: no symlog/two-hot head existed in the tree then, so its two arms
@@ -729,6 +729,26 @@ were identical. This is a real implementation, not a re-run of that block.
 - Limits: Pendulum only; bin count and range are not swept on eval blocks.
   This measures whether the head format helps at the current model scale, not
   whether two-hot works at Dreamer scale.
+
+### Result (train seeds 2 and 3, eval block `11400-11419`): FAIL
+
+| metric | seed 2 base -> variant | seed 3 base -> variant |
+|---|---:|---:|
+| train last-20 mean | -59.95 -> -61.19 | -69.78 -> -81.00 |
+| eval planner w=0 mean | -32.31 -> -33.58 | -34.00 -> -33.57 |
+| primary paired diff / lower 95 | -1.27 / **-4.51** | +0.43 / **-5.59** |
+| planner-free paired diff / lower 95 | -4.07 / -8.61 | +3.98 / +2.00 |
+| reward-head R2 (base / variant) | 99.50 / 98.91 | 98.41 / 98.96 |
+
+Primary gate fails on **both** seeds (lower 95 strictly `> 0` required), and
+train last-20 regresses on both. JSON: `results/two_hot_retry_seed2.json`,
+`results/two_hot_retry_seed3.json`. The block `11400-11419` is consumed; no
+rerun on it.
+
+Decision: keep `two_hot_bins=0` default, close item F. The R2 numbers are high
+for both head types, so the old "categorical head is harder to optimize"
+explanation is **not** supported at this scale — the head learns, but the
+policy does not benefit. Block count/range sweeps are not registered.
 
 ---
 
