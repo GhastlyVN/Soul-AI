@@ -1003,7 +1003,7 @@ labels/wood reward but did not produce T_tools control. This item changes the
 - Base arm: flat/legacy encoder (`patch_conv=false`, no `obs_grid`).
 - Variant arm: `patch_conv=true` with `--obs-grid` (and `--policy-obs` as needed), same latent/action/reward heads.
 - Train/eval protocol: same T_tools BC+eval harness as item I, paired seed 0 first,
-  then seeds 0/1/2 only if seed 0 is not worse. Eval block **15000-15019** (fresh,
+  then seeds 0/1/2 only if seed 0 is not worse. Eval block **1520-1539** (fresh,
   20 episodes) for the first A/B; smoke may only use **1488-1489**. Do not reuse any
   consumed block (including 1200-1519, 1460-1479, 11000-11419).
 - Primary metric: T_tools success lower 95% bound (paired bootstrap, rng seed 7, 2000
