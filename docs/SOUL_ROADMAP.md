@@ -985,3 +985,32 @@ only claim a block that no result above has used (the next candidate is
 - Do not enable `plan_distill_weight > 0` online; measured failure.
 - Do not compare across blocks; do not open Confirm before the protocol locks.
 - Do not remove dead config fields without a checkpoint-config migration.
+
+## Pre-registered: spatial MiniCraft encoder (item H, observation contract)
+
+**Locked before any code lands.** This is the next intelligence item for MiniCraft.
+The previous MiniCraft line (BC/RL on the 7x7 flattened view) is closed: it learned
+labels/wood reward but did not produce T_tools control. This item changes the
+*observation contract*, not planner defaults.
+
+- Observation contract (new, opt-in): keep the existing flat env.observe() vector as
+  default. Add an optional structured view obs_grid (7x7xC local tile/channel tensor)
+  plus the existing scalar goal/context vector; the model receives both when
+  model.minicraft_spatial_encoder=true (default alse).
+- Code scope (default-off): a small spatial encoder branch (conv/patch over 7x7xC ->
+  obs_dim embedding) fused with the existing vector encoder; no change when flag is
+  false. No new deps. No planner/reward-head default changes.
+- Base arm: current flat encoder (minicraft_spatial_encoder=false).
+- Variant arm: minicraft_spatial_encoder=true, same latent/action/reward heads.
+- Train/eval protocol: same T_tools BC+eval harness as item I, paired seed 0 first,
+  then seeds 0/1/2 only if seed 0 is not worse. Eval block **15000-15019** (fresh,
+  20 episodes) for the first A/B; smoke may only use **1488-1489**. Do not reuse any
+  consumed block (including 1200-1519, 1460-1479, 11000-11419).
+- Primary metric: T_tools success lower 95% bound (paired bootstrap, rng seed 7, 2000
+  draws, sorted lower index 49) strictly > 0 for B-A.
+- Secondary: mean return lower 95% bound > 0. Report R2/health; no claim from health alone.
+- Stop rule: if primary fails on seed 0, close this variant (record result) and do not
+  sweep kernels/widths on the same eval block. Next change must be a different contract
+  (e.g. ego-centric inventory+craft affordance channels) with a new pre-registration.
+
+Status: pre-registered (doc only). No run performed.
