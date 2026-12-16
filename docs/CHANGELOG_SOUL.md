@@ -381,3 +381,9 @@ ollout and 	rain in
   +37.99/+9.51/+27.72/+44.16 with positive 95% lower bounds, and train last-20
   return did not regress. Saved checkpoints keep their stored value;
   experiment scripts still set the weight explicitly. Test updated.
+- 2026-12-16 - Spatial MiniCraft encoder / obs_grid (item H, seed 0) FAILED on
+  eval block 1520-1539. Base brain vs random success lower 95 -0.15 (reward
+  -1.57); variant `--patch-conv --obs-grid --policy-obs` success lower 95 -0.15
+  (reward -2.24), variant-base paired lower 95 0.0/0.0/0.0 (success/reward/target).
+  Decision: close this variant, keep defaults, do not rerun 1520-1539. JSONs:
+  `results/item_h_base_seed0_1520.json`, `results/item_h_var_seed0_1520.json`.

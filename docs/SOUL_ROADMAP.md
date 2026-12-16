@@ -1013,4 +1013,23 @@ labels/wood reward but did not produce T_tools control. This item changes the
   sweep kernels/widths on the same eval block. Next change must be a different contract
   (e.g. ego-centric inventory+craft affordance channels) with a new pre-registration.
 
-Status: pre-registered; default-off code landed (obs_grid contract + --obs-grid experiment wiring, test added). No A/B run performed.
+Status: pre-registered; default-off code landed (obs_grid contract + --obs-grid experiment wiring, test added). A/B ran on seed 0, eval block 1520-1539.
+
+## Result: spatial MiniCraft encoder / obs_grid (item H, seed 0) - FAIL
+
+Ran the locked T_tools BC+eval harness on Codespace, train seed 0, 240 train
+seeds, 3000 updates, 64/16, bc_chunk=1, eval block **1520-1539**, smoke
+1488-1489. Base = flat/legacy encoder. Variant = `--patch-conv --obs-grid
+--policy-obs` (7x7x3 tile/player/mob grid, existing patch_conv spatial branch,
+encoded obs into policy head). JSONs: `results/item_h_base_seed0_1520.json`,
+`results/item_h_var_seed0_1520.json`.
+
+- Base brain vs random: success lower95 **-0.15**, reward lower95 **-1.57**,
+  verdict FAIL (expert reference passes: success lower95 +0.85).
+- Variant brain vs random: success lower95 **-0.15**, reward lower95 **-2.24**,
+  verdict FAIL. Variant - base paired lower95: success **0.0**, reward **0.0**,
+  target **0.0** (same 2/20 successes; no measured gain).
+- Decision per pre-registration: close this variant on seed 0; keep defaults
+  (`patch_conv=false`, no `obs_grid`, `policy_obs=false`). No kernel/width sweep
+  on this block. Eval block 1520-1539 consumed; do not rerun. Next MiniCraft
+  move needs a new objective or observation contract and fresh pre-registration.
