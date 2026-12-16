@@ -993,15 +993,15 @@ The previous MiniCraft line (BC/RL on the 7x7 flattened view) is closed: it lear
 labels/wood reward but did not produce T_tools control. This item changes the
 *observation contract*, not planner defaults.
 
-- Observation contract (new, opt-in): keep the existing flat env.observe() vector as
-  default. Add an optional structured view obs_grid (7x7xC local tile/channel tensor)
-  plus the existing scalar goal/context vector; the model receives both when
-  model.minicraft_spatial_encoder=true (default alse).
-- Code scope (default-off): a small spatial encoder branch (conv/patch over 7x7xC ->
-  obs_dim embedding) fused with the existing vector encoder; no change when flag is
-  false. No new deps. No planner/reward-head default changes.
-- Base arm: current flat encoder (minicraft_spatial_encoder=false).
-- Variant arm: minicraft_spatial_encoder=true, same latent/action/reward heads.
+- Observation contract (new, opt-in): keep existing flat `env.observe()` default.
+  Add optional structured `obs_grid` (7x7x3: tile/player/mob) via
+  `env.observe(include_grid=True)` / `--obs-grid`; model spatial branch uses existing
+  `patch_conv` (default `false`).
+- Code scope (default-off): `obs_grid` observation field + experiment wiring; existing
+  `patch_conv` encoder consumes patch slots. No behavior change when flags are false.
+  No new deps. No planner/reward-head default changes.
+- Base arm: flat/legacy encoder (`patch_conv=false`, no `obs_grid`).
+- Variant arm: `patch_conv=true` with `--obs-grid` (and `--policy-obs` as needed), same latent/action/reward heads.
 - Train/eval protocol: same T_tools BC+eval harness as item I, paired seed 0 first,
   then seeds 0/1/2 only if seed 0 is not worse. Eval block **15000-15019** (fresh,
   20 episodes) for the first A/B; smoke may only use **1488-1489**. Do not reuse any
@@ -1013,4 +1013,4 @@ labels/wood reward but did not produce T_tools control. This item changes the
   sweep kernels/widths on the same eval block. Next change must be a different contract
   (e.g. ego-centric inventory+craft affordance channels) with a new pre-registration.
 
-Status: pre-registered (doc only). No run performed.
+Status: pre-registered; default-off code landed (obs_grid contract + --obs-grid experiment wiring, test added). No A/B run performed.

@@ -75,7 +75,7 @@ def build_cfg(*, hidden_dim=64, latent_dim=16, seq_len=6, batch_size=16,
 
 
 def collect_expert(soul: Soul, seeds, max_ticks=300,
-                   task: str = TASK) -> list[dict]:
+                   task: str = TASK, *, include_grid: bool = False) -> list[dict]:
     """Run the privileged T_wood expert and return raw trajectories.
 
     Stops at the first T_wood success. Padding an episode with the expert's
@@ -88,7 +88,7 @@ def collect_expert(soul: Soul, seeds, max_ticks=300,
     trajectories = []
     for seed in seeds:
         env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
-        obs = env.observe()
+        obs = env.observe(include_grid=include_grid)
         rows = []
         success = False
         while not env.done:
@@ -121,7 +121,7 @@ def collect_expert(soul: Soul, seeds, max_ticks=300,
 
 
 def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
-                   max_steps=120, task: str = TASK) -> dict:
+                   max_steps=120, task: str = TASK, include_grid: bool = False) -> dict:
     """Roll the current policy and label every visited state with the expert.
 
     Replay convention kept from ``collect_expert``: ``rows[t]["obs"]`` is
@@ -135,7 +135,7 @@ def collect_dagger(soul: Soul, seeds, *, max_ticks=300,
     label_counts = [0] * ACTIONS
     for seed in seeds:
         env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
-        obs = env.observe()
+        obs = env.observe(include_grid=include_grid)
         soul.reset_state()
         soul.set_goal(np.zeros(soul.cfg.model.goal_dim, np.float32))
         rows = []
@@ -222,7 +222,7 @@ def train(soul: Soul, updates: int) -> dict:
 
 def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
                   max_steps: int, task: str = TASK,
-                  gamma: float = 0.99) -> dict:
+                  gamma: float = 0.99, include_grid: bool = False) -> dict:
     """REINFORCE on real env steps, policy head only.
 
     Rollouts sample from the cloned policy (the world-model planner is off);
@@ -249,7 +249,7 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
         for index in range(episodes):
             seed = int(seeds[index % len(seeds)])
             env = MiniCraftEnv(seed=seed, max_ticks=max_ticks)
-            obs = env.observe()
+            obs = env.observe(include_grid=include_grid)
             soul.reset_state()
             soul.set_goal(np.zeros(soul.cfg.model.goal_dim, np.float32))
             rows = []
@@ -331,11 +331,11 @@ def train_real_rl(soul: Soul, seeds, *, episodes: int, max_ticks: int,
 
 
 def run_episode(soul, arm: str, seed: int, max_ticks: int,
-                expert=None, task: str = TASK) -> dict:
+                expert=None, task: str = TASK, include_grid: bool = False) -> dict:
     env = MiniCraftEnv(seed=int(seed), max_ticks=max_ticks)
     safety = MiniCraftSafetyController()
     rng = np.random.default_rng(int(seed) * 7919 + 17)
-    obs = env.observe()
+    obs = env.observe(include_grid=include_grid)
     if arm == "brain":
         soul.reset_state()
         soul.set_goal(np.zeros(soul.cfg.model.goal_dim, np.float32))
@@ -447,6 +447,8 @@ def main():
                          "(opt-in; default off)")
     ap.add_argument("--policy-obs", action="store_true",
                     help="give the policy head the encoded observation too")
+    ap.add_argument("--obs-grid", action="store_true",
+                    help="opt-in: add 7x7x3 structured obs_grid to observations")
     ap.add_argument("--policy-lr", type=float, default=1e-3)
     ap.add_argument("--rl-episodes", type=int, default=0,
                     help="real-env REINFORCE episodes after BC (0 = off)")
@@ -512,7 +514,7 @@ def main():
     stage1 = None
     if args.stage1_task:
         s1_traj = collect_expert(soul, train_seeds, max_ticks=args.max_ticks,
-                                 task=args.stage1_task)
+                                 task=args.stage1_task, include_grid=args.obs_grid)
         s1_collected = sum(len(t["rows"]) for t in s1_traj)
         s1_success = float(np.mean([t["success"] for t in s1_traj]))
         print(f"[collect stage1 {args.stage1_task}] {len(s1_traj)} episodes, "
@@ -522,7 +524,7 @@ def main():
         s1_traj = []
 
     trajectories = collect_expert(soul, train_seeds, max_ticks=args.max_ticks,
-                                  task=args.task)
+                                  task=args.task, include_grid=args.obs_grid)
     collected = sum(len(t["rows"]) for t in trajectories)
     expert_train_success = float(np.mean([t["success"] for t in trajectories]))
     print(f"[collect {args.task}] {len(trajectories)} episodes, {collected} transitions, "
@@ -563,7 +565,7 @@ def main():
         rl = train_real_rl(soul, train_seeds, episodes=args.rl_episodes,
                            max_ticks=args.max_ticks,
                            max_steps=args.rl_max_steps, task=args.task,
-                           gamma=args.rl_gamma)
+                           gamma=args.rl_gamma, include_grid=args.obs_grid)
         print(f"[rl] {rl['episodes']} episodes, {rl['steps']} real env steps, "
               f"policy success {rl['policy_success']:.2f}", flush=True)
 
@@ -574,7 +576,7 @@ def main():
         seeds = range(start, start + args.dagger_episodes)
         rolled = collect_dagger(soul, seeds, max_ticks=args.max_ticks,
                                 max_steps=args.dagger_max_steps,
-                                task=args.task)
+                                task=args.task, include_grid=args.obs_grid)
         added, skipped = episodes_from_trajectories(
             soul, rolled["trajectories"])
         for action, count in enumerate(rolled["label_counts"]):
@@ -605,7 +607,7 @@ def main():
         for arm in arms:
             arms[arm].append(run_episode(
                 soul, arm, seed, args.max_ticks, expert=expert,
-                task=args.task))
+                task=args.task, include_grid=args.obs_grid))
         last = arms["brain"][-1]
         print(f"[eval] seed {seed}: brain success={last['success']} "
               f"reward={last['reward']:.2f} wood={last['wood']} "
@@ -644,6 +646,9 @@ def main():
             "policy_obs_input": ("encoded obs (values+mask+text) concatenated "
                                  "to (h, z, goal); imagined steps use zeros"
                                  if args.policy_obs else "off"),
+            "obs_grid": bool(args.obs_grid),
+            "obs_grid_note": ("7x7x3 structured local grid (tile/player/mob) added to obs; opt-in"
+                              if args.obs_grid else "off"),
             "w_policy": args.w_policy,
             "w_value": args.w_value,
             "entropy_weight": args.entropy_weight,

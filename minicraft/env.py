@@ -468,7 +468,7 @@ class MiniCraftEnv:
         return reward
 
     # -- observation helpers -------------------------------------------
-    def observe(self) -> dict[str, Any]:
+    def observe(self, *, include_grid: bool = False) -> dict[str, Any]:
         patch = np.full((7, 7), 6, dtype=np.int64)
         for py, y in enumerate(range(self.y - PATCH_RADIUS, self.y + PATCH_RADIUS + 1)):
             for px, x in enumerate(range(self.x - PATCH_RADIUS, self.x + PATCH_RADIUS + 1)):
@@ -481,7 +481,7 @@ class MiniCraftEnv:
             and abs(mob["y"] - self.y) <= PATCH_RADIUS
         ]
         visible.sort(key=lambda mob: (abs(mob["dx"]) + abs(mob["dy"]), mob["dy"], mob["dx"]))
-        return {
+        obs = {
             "self": {
                 "x": int(self.x), "y": int(self.y), "facing": int(self.facing),
                 "health": int(self.health), "food": int(self.food),
@@ -495,6 +495,24 @@ class MiniCraftEnv:
                 "tick": int(self.tick),
             },
         }
+        if include_grid:
+            obs["obs_grid"] = self.observe_grid()
+        return obs
+
+    def observe_grid(self) -> np.ndarray:
+        """7x7x3 local grid [tile/7, player_center, mob_hp/10]. Opt-in contract."""
+        grid = np.zeros((7, 7, 3), dtype=np.float32)
+        for py, y in enumerate(range(self.y - PATCH_RADIUS, self.y + PATCH_RADIUS + 1)):
+            for px, x in enumerate(range(self.x - PATCH_RADIUS, self.x + PATCH_RADIUS + 1)):
+                tile = self.grid[y, x] if self._inside(x, y) else 6
+                grid[py, px, 0] = float(tile) / 7.0
+        grid[PATCH_RADIUS, PATCH_RADIUS, 1] = 1.0
+        for mob in self.zombies:
+            dx, dy = mob["x"] - self.x, mob["y"] - self.y
+            if abs(dx) <= PATCH_RADIUS and abs(dy) <= PATCH_RADIUS:
+                grid[dy + PATCH_RADIUS, dx + PATCH_RADIUS, 2] = max(
+                    grid[dy + PATCH_RADIUS, dx + PATCH_RADIUS, 2], float(mob["hp"]) / 10.0)
+        return grid
 
     # -- exact state snapshots -----------------------------------------
     def get_state(self) -> dict[str, Any]:
