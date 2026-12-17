@@ -897,6 +897,33 @@ class PlanningRewardAlignmentTests(unittest.TestCase):
         soul.reset_state()
         self.assertEqual(soul._recent_actions, [])
 
+    def test_observe_done_clears_runtime_state_without_explicit_reset(self):
+        cfg = Config()
+        cfg.model.hidden_dim = 8
+        cfg.model.latent_dim = 4
+        cfg.model.action_dim = 3
+        cfg.model.discrete_dim = 3
+        cfg.train.batch_size = 2
+        cfg.train.seq_len = 4
+        soul = Soul(cfg)
+        soul.recall_skill_action = lambda observation: None
+        obs = {'time': 0.0, 'x': 0.0, 'y': 0.0}
+        soul.act(obs, deterministic=True)
+        soul.observe(obs, np.eye(3, dtype=np.float32)[0], 0.0, False,
+                     record=False)
+        self.assertIsNotNone(soul._h)
+        self.assertIsNotNone(soul._z)
+        self.assertIsNotNone(soul._prev_action)
+        self.assertEqual(len(soul._recent_actions), 1)
+
+        soul.observe(obs, np.eye(3, dtype=np.float32)[1], 0.0, True,
+                     record=False)
+
+        self.assertIsNone(soul._h)
+        self.assertIsNone(soul._z)
+        self.assertIsNone(soul._prev_action)
+        self.assertEqual(soul._recent_actions, [])
+
     def test_default_repeat_penalty_is_point_three(self):
         self.assertAlmostEqual(Config().model.action_repeat_penalty, 0.3)
 
