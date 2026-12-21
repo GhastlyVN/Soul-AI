@@ -61,6 +61,9 @@ class SkillMemory:
                 existing['confidence'] = float(existing.get('confidence', 0.0)) * 0.7 + float(skill.get('confidence', 0.0)) * 0.3
                 existing['count'] = int(existing.get('count', 1)) + 1
                 existing['last_seen'] = skill.get('last_seen')
+                # A repeated name must refresh its action, not just its confidence.
+                if skill.get('action') is not None:
+                    existing['action'] = skill['action']
                 return
         self.skills.append({**skill, 'count': 1})
         if len(self.skills) > self.maxlen:
@@ -87,7 +90,8 @@ class SkillMemory:
             confidence = float(skill.get('confidence', 0.0))
             decayed = confidence * math.exp(-max(0.0, decay) * age)
             skill['confidence'] = float(decayed)
-            skill['last_seen'] = current_time if skill.get('last_seen') is None else skill.get('last_seen')
+            # Without this the same age is charged again every step, decaying quadratically.
+            skill['last_seen'] = current_time
             if skill['confidence'] > 0.01:
                 updated.append(skill)
         self.skills = updated

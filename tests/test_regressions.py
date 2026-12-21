@@ -1851,3 +1851,31 @@ class PlanValueBootstrapTests(unittest.TestCase):
         after = self._batch_policy_mean(soul, batch)
 
         self.assertGreater(after, before + 0.1)
+
+
+class SkillMemoryBugTests(unittest.TestCase):
+    def test_repeated_skill_name_refreshes_action(self):
+        from soul.memory import SkillMemory
+
+        memory = SkillMemory()
+        for action in (0.9, -1.0, -0.5):
+            memory.add({'name': 'avoid_failure', 'action': action,
+                        'confidence': 0.99, 'tags': ['important']})
+
+        self.assertEqual([s['name'] for s in memory.skills], ['avoid_failure'])
+        self.assertEqual(memory.skills[0]['action'], -0.5)
+        self.assertEqual(memory.skills[0]['count'], 3)
+
+    def test_decay_does_not_recharge_the_same_age_every_step(self):
+        import math
+
+        from soul.memory import SkillMemory
+
+        memory = SkillMemory()
+        memory.add({'name': 'skill', 'action': 0.5, 'confidence': 0.99,
+                    'last_seen': 0, 'tags': ['important']})
+        for step in range(1, 6):
+            memory.decay(current_time=step, decay=0.02)
+
+        self.assertAlmostEqual(
+            memory.skills[0]['confidence'], 0.99 * math.exp(-0.02 * 5), places=9)
