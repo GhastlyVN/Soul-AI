@@ -61,6 +61,9 @@ def train(seed, episodes, weight, plan_samples=0):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     cfg = build_cfg()
+    # Soul.__init__ re-seeds torch from cfg.train.seed, so torch.manual_seed above
+    # does not change the initial weights; set the config seed instead.
+    cfg.train.seed = int(seed)
     if plan_samples > 0:
         cfg.model.plan_samples = int(plan_samples)
     cfg.model.plan_value_weight = float(weight)

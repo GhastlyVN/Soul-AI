@@ -106,6 +106,9 @@ def main():
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     cfg = apply_plan_samples(build_cfg(), args.plan_samples)
+    # Soul.__init__ re-seeds torch from cfg.train.seed, so the call above does not
+    # vary the initial weights; set the config seed so --seed changes the init.
+    cfg.train.seed = int(args.seed)
     soul = Soul(cfg)
     env = PendulumEnv()
 
